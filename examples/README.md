@@ -1,4 +1,4 @@
-# Example inventory — 0.4.0-alpha.2
+# Example inventory — 0.4.0-beta.1
 
 Use `validation/` and `flows.axon` for release acceptance. Historical examples are retained for
 migration and are not all current executable language documentation. Canonical syntax is in
@@ -14,7 +14,7 @@ A syntax-only sweep of all 31 existing `.axon` files at baseline `7a1537f` passe
 | `validation/ollama_tasks.axon` | Live Ollama and llama3.2 required; generation confirmed manually on Windows, not in baseline CI |
 | `flows_v1.axon` | Historical non-executable sketch: contains `...` and old declarations; fails current parser. Use `flows.axon` instead |
 | `axon_complete_v1.axon`, `axon_complete_v2.axon`, `showcase.axon`, `task_graph_demo.axon`, `research_flow.axon`, `real.axon` | Historical demonstrations; parse, but include policies/transports or external integrations that are not fully implemented/validated. Not release acceptance programs |
-| `compute_use.axon`, `timeouts.axon`, `modules/*.axon` | Developer/provider experiments; require review and a live model where tasks call Ollama. Timeout declarations are not enforced |
+| `compute_use.axon`, `timeouts.axon`, `modules/*.axon` | Developer/provider experiments; require review and a live model where tasks call Ollama. Execution budgets are cooperative; see docs/EXECUTION_CONTROL.md |
 | `docs.axon`, `io.axon`, `pdf.axon`, `pdf_images.axon`, `ocr_basic.axon` | Local document/image fixtures and writable output locations required; OCR also needs Tesseract/language data. Private fixtures are not bundled |
 | `embed.axon` | Running Ollama embedding model and local persistence data/path as configured; integration not covered by baseline CI |
 | `functions.axon` | Legacy function demonstration also executes Python through the shell and writes files; use `validation/functions.axon` for a dependency-free check |
@@ -55,3 +55,11 @@ Internet access. Automated HTTP/TLS fixtures use loopback and are included in CT
 Use Python 3.9+ and optionally set AXON_PYTHON to a virtual-environment executable. Historical
 showcases with implicit Python inputs or Python __result__ assignments need migration; see
 [PYTHON_INTEROP.md](../docs/PYTHON_INTEROP.md). Python caches/builds are not source deliverables.
+
+### Beta integration acceptance
+
+`validation/beta_acceptance.axon` composes parallel HTTP, native SQLite, explicit Python,
+compact model context and shell recovery. Run it through `tests/run_beta_acceptance.py --axon
+<executable>`; the runner creates its local HTTP fixture and `beta-fixture.json` automatically.
+Do not run the Axon file alone without that configuration. Add `--ollama` for a real optional
+Ollama/llama3.2 call. Both source and portable layouts include the runner and example.

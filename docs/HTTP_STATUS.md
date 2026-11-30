@@ -1,7 +1,7 @@
 # Public HTTP/HTTPS module
 
-HTTP/HTTPS is included in the 0.4.0-alpha.2 preparation scope. The older published alpha.1 binaries
-do not gain it automatically; use an accepted alpha.2 artifact after publication or build current source.
+HTTP/HTTPS shipped in alpha.2 and is included in the 0.4.0-beta.1 support scope. Older alpha.1
+binaries do not gain it automatically; use official release assets or build current source.
 The public module is separate from Ollama's specialized client. HTTP requests can overlap in
 parallel branches and inherit execution deadlines/cancellation.
 

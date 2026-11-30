@@ -175,6 +175,12 @@ if(BUILD_TESTING)
             $<TARGET_FILE:axon> run "${CMAKE_CURRENT_SOURCE_DIR}/examples/validation/${python_example}.axon")
         set_tests_properties(python.${python_example} PROPERTIES TIMEOUT 45)
     endforeach()
+    add_test(NAME beta.integration COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_beta_acceptance.py" --axon $<TARGET_FILE:axon>)
+    set_tests_properties(beta.integration PROPERTIES TIMEOUT 45)
+    add_test(NAME release.metadata COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_release_metadata.py" --axon $<TARGET_FILE:axon>)
+    set_tests_properties(release.metadata PROPERTIES TIMEOUT 15)
     add_executable(axon_test_sql tests/test_sql.cpp)
     target_link_libraries(axon_test_sql PRIVATE axon_sql)
     add_test(NAME sql.native COMMAND axon_test_sql)

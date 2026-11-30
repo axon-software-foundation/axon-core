@@ -1,7 +1,7 @@
 # Axon Core CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on push, pull request and manual dispatch.
-All six jobs passed on baseline public-main commit `7a1537f`; new changes require a new run.
+All six jobs passed for published alpha.2 at `b4a32bb`; beta.1 changes require a new run.
 
 | Job | Checks | Distribution boundary |
 | --- | --- | --- |
@@ -48,3 +48,12 @@ install python3; UCRT64 installs mingw-w64-ucrt-x86_64-python. CTest supplies th
 by CMake through AXON_PYTHON. The new process, positive/parallel Axon and nine syntax-fixture checks
 run without pandas, scikit-learn, Ollama or public HTTP. Optional ML acceptance is documented in
 PYTHON_INTEROP.md and is not a CI dependency. Python is not copied into portable packages.
+
+## Beta candidate checks
+
+The source suite contains 55 CTest entries, including `beta.integration` and `release.metadata`.
+The former uses real loopback HTTP, native SQLite and external Python/shell; it needs no live model.
+The latter compares the exact CLI version with VERSION, the first changelog release, notes and CI tag.
+`check-release.sh` also checks the release-note heading before compilation. Release packaging runs
+integrated acceptance again against the extracted binaries and included example/runner. Live
+Ollama acceptance remains a separate manual gate. No new workflow permissions are required.

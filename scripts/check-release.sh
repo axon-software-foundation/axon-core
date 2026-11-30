@@ -15,4 +15,9 @@ if ! grep -Fq -- "## [$AXON_VERSION]" "$AXON_ROOT/CHANGELOG.md"; then
     echo "CHANGELOG.md has no entry for $AXON_VERSION." >&2
     exit 1
 fi
-echo "PASS: VERSION and changelog agree ($AXON_VERSION); tag checked when present."
+AXON_NOTES_TITLE="$(head -n 1 "$AXON_ROOT/docs/RELEASE_NOTES.md" | tr -d '\r')"
+if [[ "$AXON_NOTES_TITLE" != "# Axon $AXON_VERSION" ]]; then
+    echo "Release-note heading does not match VERSION=$AXON_VERSION." >&2
+    exit 1
+fi
+echo "PASS: VERSION, changelog and release notes agree ($AXON_VERSION); tag checked when present."

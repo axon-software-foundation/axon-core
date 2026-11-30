@@ -1,13 +1,9 @@
 # Axon Core and Web roadmap
 
-Current development version: **0.4.0-alpha.2** (release preparation). Implementation baseline:
-public main `6f34ba7bfbd97627ba9328bd7d2be5685ba6dc1e`, reviewed on 24 November 2026. Implementation, validation and publication are separate states.
-The [capability inventory](../FEATURES.md) records evidence; historical RFC phases do not establish status.
-
-The first prerelease is now published. Further Core work targets a usable release without a
-prerelease suffix; see [STABLE_RELEASE.md](STABLE_RELEASE.md) for the current execution order.
-The historical first-alpha preparation list below is retained for context, not a request to repeat
-completed publication or the maintainer's manual validation.
+Current development version: **0.4.0-beta.1** (release preparation). Published alpha.2 baseline:
+public main b4a32bb40b189e422a1aa2a7e02f98187e80bc7e. Implementation, validation and publication
+are separate states. The [capability inventory](../FEATURES.md) records evidence; historical RFC
+phases do not establish status. The fixed beta scope is in [BETA_SCOPE.md](BETA_SCOPE.md).
 
 ## 1. Stabilize the execution contract
 
@@ -20,16 +16,13 @@ for scope and external blocking-call limits. Language-level parallel blocks and 
 use native workers with isolated environments and synchronized services; see [PARALLEL.md](PARALLEL.md).
 Pending: complete graph policy semantics and consistent native-module arity/type errors.
 
-## 2. Publish the next prerelease
+## 2. Publish beta.1
 
-The first alpha is published. Alpha.2 prepares execution budgets, native parallelism, HTTP/HTTPS,
-SQLite and external Python/shell interop already merged in main. All six baseline CI jobs passed,
-including Windows packaging and experimental macOS. The version-preparation PR and exact tag
-artifacts still need their own acceptance. See [RELEASING.md](RELEASING.md),
-[GITHUB_LAUNCH.md](GITHUB_LAUNCH.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
-
-After alpha.2, agree the supported scope for the first stable release; do not make every later
-roadmap integration a prerequisite. Beta begins when that scope and its public contracts are fixed.
+Alpha.2 is published. Beta.1 freezes its documented supported surface and adds integrated
+HTTP/parallel/SQLite/Python/shell acceptance, including extracted-package execution and release
+metadata checks. Required platform CI and manual candidate gates must pass before publication.
+See RELEASING.md, GITHUB_LAUNCH.md, BETA_SCOPE.md and RELEASE_NOTES.md. Further beta versions
+prioritize defects and feedback; STABLE_RELEASE.md defines RC/stable acceptance.
 
 ## 3. Platforms, packaging and beta
 
@@ -43,8 +36,8 @@ and declared platforms to be complete; RC/stable require resolved blockers and a
 ## 4. Communications and integrations
 
 - HTTP/REST: GET/POST/JSON with verified HTTPS, status/headers/body, errors, deadlines, bounded
-  same-origin redirects and limits is implemented in the working tree, with real local HTTP/TLS
-  fixtures. Cross-platform/package acceptance is required before publication. See [HTTP_STATUS.md](HTTP_STATUS.md).
+  same-origin redirects and limits shipped in alpha.2, with real local HTTP/TLS
+  fixtures. Beta.1 requires its own exact-candidate acceptance. See [HTTP_STATUS.md](HTTP_STATUS.md).
 - gRPC, WebSockets and sockets: reconcile parser/interface plans with working transports and tests.
 - MCP: define client/server role, protocol version, capabilities, transport, authorization,
   connection lifecycle, cancellation and errors. MCP is not an alias for REST or gRPC.
@@ -70,11 +63,10 @@ image inputs. Provider names in old examples are not implemented adapters.
 ## 7. Data, documents and interoperability
 
 Expand memory/TTL/persistence, embeddings/HNSW, PDF, DOCX/XLSX, images and OCR integration fixtures.
-Document native PDF architecture rather than claiming MuPDF. Remove fixed OCR temporary-file collisions
-before concurrent use. External Python typed exchange, explicit inputs, result/error reporting and cancellable subprocesses
-are implemented in the working tree; new-patch platform acceptance remains required. See PYTHON_INTEROP.md.
+Document native PDF architecture rather than claiming MuPDF. Unique OCR temporary paths are implemented; expand concurrent OCR acceptance. External Python typed exchange, explicit inputs, result/error reporting and cancellable subprocesses
+shipped in alpha.2; beta.1 exact-candidate platform acceptance remains required. See PYTHON_INTEROP.md.
 Native SQLite connections have Linux/Windows native/package acceptance. Contextual flow.database alias
-registries and pure sql->validate are implemented in the working tree and require their own acceptance.
+registries and pure sql->validate shipped in alpha.2 and retain focused acceptance.
 The agreed next driver order is DuckDB, then PostgreSQL, preserving explicit connection configuration
 outside agent/task declarations (flow dictionaries, main and functions). MySQL/MongoDB/Arrow remain
 separate proposals. See INTEROP.md for the current connection and transaction contract.

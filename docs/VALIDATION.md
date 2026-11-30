@@ -1,8 +1,10 @@
 # Validation and evidence
 
-Release implementation baseline: public `main` commit `6f34ba7bfbd97627ba9328bd7d2be5685ba6dc1e`,
-version `0.4.0-alpha.2` (release preparation). This document describes the current repository workflow, not a sequence
-of patches to copy over an old ZIP.
+Candidate: 0.4.0-beta.1, prepared on published alpha.2 commit
+b4a32bb40b189e422a1aa2a7e02f98187e80bc7e. Alpha.2's exact-tag
+[CI run](https://github.com/axon-software-foundation/axon-core/actions/runs/46036394835) passed;
+that historical evidence does not validate changes in beta.1. Earlier patch observations below
+are explicitly historical. See BETA_SCOPE.md for the current release gates.
 
 ## Run the baseline
 
@@ -32,7 +34,7 @@ The baseline's external-service detection can print an informational Ollama-unav
 - Runtime suite: 33 cases covering graph traversal, actor state, scheduler and runtime/session memory.
 - Interpreter suite: 141 cases covering expressions, functions, task input/output and delays, among others.
   Eight new cases cover strict user-function arity, closures, recovery and rejection before side effects.
-- CTest: 53 entries, including the two suites, CLI regressions/version and `docs.examples`.
+- CTest: 55 entries, including the two suites, CLI regressions/version and `docs.examples`.
   The new CLI cases check direct and imported arity failures, exit status and call-line diagnostics.
   CTest reuses suites; do not add these counts as independent unit tests.
 - `docs.examples` reads the actual `axon` fences from README, LANGUAGE and MODULES. Each is marked
@@ -152,3 +154,44 @@ Windows UCRT64 Debug/Release, experimental macOS Apple Clang, and Linux Docker. 
 includes the corrected portable Python path and extracted-package acceptance. This is evidence
 for that commit, not a future version PR/tag. Revalidate the version-preparation commit and exact
 v0.4.0-alpha.2 artifacts, with fresh checksums; never relabel an alpha.1 archive.
+
+## Beta.1 preparation
+
+Two additional checks bring CTest to 55 entries. `beta.integration` runs the actual Axon CLI
+against a standard-library loopback fixture; a rendezvous requires two API requests to overlap.
+It validates typed SQLite aggregation, a tentative insert rolled back after a constraint error,
+explicit Python bindings/tuple conversion/copy isolation, compact context, HTTP 503 recovery,
+Python exception recovery and shell result cleanup. No LLM response is fabricated.
+
+`release.metadata` compares VERSION, CLI, first changelog entry, release-note heading and CI tag.
+This directly covers the alpha.2 tag/VERSION mismatch that stopped its initial tag build.
+The extracted portable checks now run the same integrated program from a directory with spaces.
+The runner and Axon example are included in the portable; Python remains an external dependency.
+
+Run the source harness after the complete build in RELEASING.md. Add `--ollama` for actual model
+context handoff, then run ollama_tasks.axon for real two-task chaining. Review generated facts
+manually and record OS/runtime/model details. Automated fixtures alone do not establish live
+model behavior. Beta.1-specific native Windows/macOS/Docker and manual Ollama acceptance must
+be recorded after the preparation PR/CI; they are not inferred from alpha.2.
+
+### Local beta.1 evidence — 27 November 2026
+
+A fresh source tree matched every blob of public main b4a32bb before applying this preparation.
+A separate Linux Release build used GCC 14.2.0, CMake 4.4.5, Python 3.12.14 and
+AXON_WARNINGS_AS_ERRORS=ON. All 55/55 CTest entries passed, including beta.integration and
+release.metadata. The CLI reports 0.4.0-beta.1. SQLite used the existing verified pinned source
+override; native system curl/OpenSSL were used. No runtime C++ source was changed.
+
+A focused metadata regression probe accepted a branch and matching beta tag, and rejected seven
+cases: mismatched/empty tags, stale VERSION, stale notes, an older first changelog release,
+invalid semantic version and a CLI/source version mismatch. The shell pre-build check separately
+accepted branch/matching-tag metadata and rejected an alpha.2 tag for this beta source.
+
+Native Windows/macOS, Docker and live Ollama acceptance for this new revision remain pending;
+use its own PR/tag CI and record manual results rather than carrying forward alpha.2 evidence.
+
+The Linux portable target also passed archive creation, extraction and payload hash comparison,
+native suites/examples, external Python and the integrated HTTP/SQLite/Python/shell runner against
+the extracted executable from a directory with spaces. This local package records a preparation
+checkout, not an official beta tag; do not upload it as a final release artifact. Final beta assets
+must be generated/accepted from the reviewed beta tag with their own hashes and source identity.
