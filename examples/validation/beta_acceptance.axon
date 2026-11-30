@@ -1,0 +1,111 @@
+# Beta integration acceptance: local HTTP -> parallel -> native SQLite -> Python -> shell.
+# Run through tests/run_beta_acceptance.py, which provides beta-fixture.json and local HTTP only.
+# No LLM is simulated. Live Ollama acceptance remains a separate manual release gate.
+flow BetaAcceptance {
+    debug=false
+    timeout=180
+    database={"primary":{"driver":"sqlite","database":":memory:","name":"beta"}}
+}
+agent BetaReporter {
+    provider ollama
+    model llama3.2
+    timeout=120
+    task Summarize {
+        input=__input__
+        prompt=["Summarize the supplied data briefly. Use only that context; do not invent numbers or call tools."]
+    }
+}
+func assert_ok(condition,message) { if condition!=true { raise message } }
+func fetch_items(url) {
+    response=http->get(url,{"timeout":8,"max_body_bytes":65536})
+    assert_ok(response["ok"]==true,"fixture API request failed")
+    payload=http->json(response)
+    return payload["items"]
+}
+main {
+    config=file->read("beta-fixture.json")
+    base=config["api_url"]
+    parallel {
+        left=fetch_items(base+"/a")
+        right=fetch_items(base+"/b")
+    }
+    assert_ok(left.size()==2&&right.size()==2,"parallel API data lost")
+    print("PASS 01: simultaneous independent HTTP requests")
+
+    db=sql->connect(BetaAcceptance.database["primary"])
+    sql->execute(db,"CREATE TABLE services(id TEXT PRIMARY KEY,value INTEGER NOT NULL)")
+    sql->begin(db)
+    try {
+        for item in left { sql->execute(db,"INSERT INTO services VALUES (?,?)",[item["id"],item["value"]]) }
+        for item in right { sql->execute(db,"INSERT INTO services VALUES (?,?)",[item["id"],item["value"]]) }
+        sql->commit(db)
+    } catch err { sql->rollback(db) raise err }
+    rows=sql->query(db,"SELECT id,value FROM services ORDER BY id")
+    stats=sql->query(db,"SELECT count(*) AS count,sum(value) AS total,avg(value) AS average FROM services")[0]
+    assert_ok(stats["count"]==4&&stats["total"]==62&&stats["average"]==15.5,"SQL aggregation failed")
+    print("PASS 02: typed API records, parameter binding and native SQL aggregation")
+
+    python [
+        records=rows,
+        statistics=stats,
+    ] {
+        selected = sorted(records, key=lambda row: row["value"], reverse=True)[:2]
+        summary = {"count": statistics["count"], "total": statistics["total"],
+                   "top_ids": [row["id"] for row in selected]}
+        context = (f"{int(statistics['count'])} services; total={int(statistics['total'])}; top="
+                   + ",".join(f"{row['id']}:{int(row['value'])}" for row in selected))
+        records.append({"id":"local-only","value":999})
+        return summary, context
+    }
+    summary=__result__[0]
+    context=__result__[1]
+    assert_ok(summary["total"]==62&&summary["top_ids"][0]=="b"&&summary["top_ids"][1]=="a","Python result conversion failed")
+    assert_ok(rows.size()==4,"Python modified its Axon input")
+    assert_ok(context=="4 services; total=62; top=b:22,a:20","compact context lost")
+    print("PASS 03: explicit Python inputs, tuple return and isolated values")
+    print("Context ready for an optional model: ",context)
+
+    caught=false
+    sql->begin(db)
+    try {
+        sql->execute(db,"INSERT INTO services VALUES (?,?)",["temporary",100])
+        sql->execute(db,"INSERT INTO services VALUES (?,?)",["a",999])
+    }
+    catch err { caught=true sql->rollback(db) }
+    assert_ok(caught,"duplicate key did not fail")
+    assert_ok(sql->query(db,"SELECT sum(value) AS total FROM services")[0]["total"]==62,"rollback changed data")
+    assert_ok(sql->query(db,"SELECT count(*) AS count FROM services")[0]["count"]==4,"rollback retained tentative insert")
+    print("PASS 04: SQL failure and transaction recovery")
+
+    unavailable=http->get(base+"/unavailable",{"timeout":3})
+    assert_ok(unavailable["status"]==503&&unavailable["ok"]==false,"HTTP error status was hidden")
+    healthy=http->get(base+"/health",{"timeout":3})
+    assert_ok(http->json(healthy)["ok"]==true,"HTTP recovery failed")
+    print("PASS 05: non-success HTTP response and subsequent recovery")
+
+    caught=false
+    try { python { raise ValueError("intentional beta acceptance error") } }
+    catch err {
+        caught=err.find("intentional beta acceptance error")>=0
+        assert_ok(__result__==null,"stale Python result after failure")
+    }
+    assert_ok(caught,"Python error was hidden")
+    python [value=summary["total"]] { return value }
+    assert_ok(__result__==62,"Python recovery failed")
+    print("PASS 06: catchable Python failure and clean subsequent process")
+
+    shell { echo beta-ready }
+    assert_ok(__result__["exit_code"]==0&&__result__["stdout"].find("beta-ready")>=0,"structured shell result failed")
+    sql->close(db)
+    assert_ok(sql->is_open(db)==false,"database cleanup failed")
+    print("PASS 07: shell envelope and explicit resource cleanup")
+    if config["live_llm"]==true {
+        report=BetaReporter(context)
+        assert_ok(typeof(report)=="string"&&report.strip()!="","live model returned no text")
+        print("Live Ollama response: ",report)
+        print("PASS optional live Ollama context handoff; review factual accuracy manually")
+    } else {
+        print("SKIP live Ollama; run the harness with --ollama for real model acceptance")
+    }
+    print("PASS beta integration acceptance")
+}

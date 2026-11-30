@@ -41,10 +41,11 @@ file(COPY "${source}/LICENSE" "${source}/VERSION" "${source}/THIRD_PARTY_NOTICES
 file(COPY "${source}/licenses" DESTINATION "${root}")
 file(COPY "${source}/docs/PORTABLE.md" "${source}/docs/RELEASE_NOTES.md"
     "${source}/docs/ROADMAP.md" "${source}/docs/HTTP_STATUS.md"
-    "${source}/docs/LANGUAGE.md" "${source}/docs/MODULES.md"
+    "${source}/docs/LANGUAGE.md" "${source}/docs/MODULES.md" "${source}/docs/BETA_SCOPE.md"
     "${source}/docs/EXECUTION_CONTROL.md" "${source}/docs/PARALLEL.md" "${source}/docs/INTEROP.md" "${source}/docs/PYTHON_INTEROP.md" DESTINATION "${root}/docs")
 file(COPY "${source}/examples/validation" DESTINATION "${root}/examples" PATTERN "__pycache__" EXCLUDE PATTERN "*.pyc" EXCLUDE)
 file(COPY "${source}/examples/flows.axon" DESTINATION "${root}/examples")
+file(COPY "${source}/tests/run_beta_acceptance.py" DESTINATION "${root}/tests")
 
 file(WRITE "${root}/BUILD_INFO.txt"
     "Axon ${version}\nPlatform: ${platform}\nConfiguration: ${AXON_CONFIG}\nCompiler: @CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@\nCMake: @CMAKE_VERSION@\nStatic MinGW runtime: @AXON_STATIC_RUNTIME@\nLocal candidate: clean-machine acceptance and release tag are required before publication.\n")
@@ -177,6 +178,12 @@ if(NOT python_executable STREQUAL "")
         OUTPUT_VARIABLE python_output ERROR_VARIABLE python_error TIMEOUT 45)
     if(NOT "${python_result}" STREQUAL "0" OR NOT python_output MATCHES "PASS Python interop complete acceptance")
         message(FATAL_ERROR "Extracted Python acceptance failed: ${python_result}\n${python_output}\n${python_error}")
+    endif()
+    execute_process(COMMAND "${python_executable}" "${installed}/tests/run_beta_acceptance.py"
+        --axon "${executable}" WORKING_DIRECTORY "${check}/unrelated working directory"
+        RESULT_VARIABLE beta_result OUTPUT_VARIABLE beta_output ERROR_VARIABLE beta_error TIMEOUT 45)
+    if(NOT "${beta_result}" STREQUAL "0" OR NOT beta_output MATCHES "PASS beta integration acceptance")
+        message(FATAL_ERROR "Extracted beta acceptance failed: ${beta_result}\n${beta_output}\n${beta_error}")
     endif()
 endif()
 

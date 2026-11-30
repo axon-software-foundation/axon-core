@@ -2,7 +2,7 @@
 
 A C++17 language runtime for defining agents, chaining tasks and orchestrating local LLM calls.
 
-**Development version: 0.4.0-alpha.2.** APIs and syntax may change during alpha.
+**Development version: 0.4.0-beta.1.** The beta scope is defined in [BETA_SCOPE.md](docs/BETA_SCOPE.md).
 [VERSION](VERSION) is the authoritative release identifier. Passing CI does not publish a release.
 See [Releases](https://github.com/axon-software-foundation/axon-core/releases) for actual downloads.
 

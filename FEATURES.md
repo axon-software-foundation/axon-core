@@ -1,4 +1,4 @@
-# Capability inventory — 0.4.0-alpha.2
+# Capability inventory — 0.4.0-beta.1
 
 This inventory replaces the old phase-based registry as the current capability summary.
 **Implemented** means code exists. **Validated** refers to the evidence named below, not exhaustive
@@ -21,15 +21,15 @@ correctness. **Published** requires actual downloadable artifacts. Historical ph
 | Key-value memory | Implemented; selected checks | String values, explicit persistence; no automatic typed object storage |
 | Semantic memory/HNSW | Implemented, external-service integration needs expansion | Ollama embeddings, HNSW L2; not automatic RAG |
 | PDF/DOCX/XLSX/images/OCR | Implemented readers/integrations, experimental coverage | Needs fixture matrix; Tesseract external; native integrations serialized across sibling interpreters; OCR temp output is unique |
-| Shell/Python interop | External processes; platform acceptance pending | Explicit Python inputs/typed returns, context-local result, deadlines; host permissions, not a sandbox |
+| Shell/Python interop | External processes; alpha.2 native CI passed | Explicit Python inputs/typed returns, context-local result, deadlines; host permissions, not a sandbox |
 | C++ graph engine, actor FSM, scheduler | Runtime tests | Does not prove language-level concurrency or distributed orchestration |
 | Windows x64 portable | Candidate packaging validated; second-machine manual check | New tag artifacts require their own acceptance |
 | Linux native/Docker | CI validated on configured runner/image | No general distro/architecture compatibility guarantee or published image implied |
 | macOS | Experimental native CI job passed | Non-blocking workflow job; no macOS archive, signing or universal-binary support |
 | Flow database registry | Contextual schema validation and focused tests | Explicit alias configurations, no implicit connections; database remains an ordinary identifier elsewhere; docs/INTEROP.md |
-| Native SQL / SQLite | Implemented in this working tree, native acceptance pending | Explicit connections, bound parameters, transactions and typed rows; docs/INTEROP.md. DuckDB then PostgreSQL remain pending |
+| Native SQL / SQLite | Implemented; alpha.2 native/package CI passed | Explicit connections, bound parameters, transactions and typed rows; docs/INTEROP.md. DuckDB then PostgreSQL remain pending |
 | Whisper | Stub | Empty placeholder response; not transcription support |
-| Public HTTP/HTTPS | Working-tree GET/POST/JSON implementation | Verified TLS, local HTTP/TLS fixtures, limits, deadlines and parallel request overlap; `docs/HTTP_STATUS.md` |
+| Public HTTP/HTTPS | GET/POST/JSON implementation; alpha.2 CI passed | Verified TLS, local HTTP/TLS fixtures, limits, deadlines and parallel request overlap; `docs/HTTP_STATUS.md` |
 | MCP/gRPC/WebSockets/mesh | Pending public implementation/integration | Parser fields/interfaces are not operational transports |
 | Timeouts and host cancellation | Cooperative implementation and focused regressions | See `docs/EXECUTION_CONTROL.md`; native/interop blocking calls are not preempted |
 | Language parallelism | Native scheduler integration with focused concurrency tests | Snapshots, source-order join, linked cancellation; `docs/PARALLEL.md` |
@@ -40,4 +40,4 @@ Current references: [language](docs/LANGUAGE.md), [modules](docs/MODULES.md),
 
 - External Python: explicit `[name=value]` inputs, ordinary `return`, typed `__result__`, independent
   subprocesses, controlled cancellation and shell result envelopes. See docs/PYTHON_INTEROP.md;
-  new-patch platform acceptance is pending. No embedded CPython or automatic package installation.
+  beta.1 exact-candidate platform acceptance is required. No embedded CPython or automatic package installation.

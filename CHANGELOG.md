@@ -2,7 +2,32 @@
 
 ## [Unreleased]
 
-No changes recorded after the alpha.2 preparation boundary.
+No changes recorded after the beta.1 preparation boundary.
+
+## [0.4.0-beta.1]
+
+### Added
+
+- A defined beta support scope and release acceptance checklist.
+- Cross-module acceptance using simultaneous HTTP requests, native SQLite transactions,
+  typed Python inputs/returns, compact context construction and structured shell results.
+- The same integrated acceptance runs against extracted portable packages; optional real
+  Ollama generation remains a separate manual check.
+- A release metadata regression check compares VERSION, CLI output, changelog, release-note
+  heading and the CI tag before packaging can succeed.
+
+### Changed
+
+- Prepare beta.1 metadata, current references and browser-based publication instructions.
+- Freeze the documented beta surface; later drivers/transports and advanced shell channels
+  remain roadmap work. No runtime syntax or implementation changes from alpha.2.
+
+### Compatibility
+
+- No additional migration from alpha.2. Python 3.9+ is required for interop and the full
+  validation suite; model weights, Ollama, Python and third-party Python packages are not bundled.
+- Native Windows x64 and Linux x86_64 remain the archive targets. macOS CI is experimental.
+- Preparation is not publication: accept exact-tag CI artifacts before publishing beta.1.
 
 ## [0.4.0-alpha.2]
 

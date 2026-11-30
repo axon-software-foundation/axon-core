@@ -1,83 +1,65 @@
-# Publish Axon 0.4.0-alpha.2
+# Publish Axon 0.4.0-beta.1 from GitHub
 
 Official repository: https://github.com/axon-software-foundation/axon-core.
-Alpha.1 is already published. This guide prepares a separate prerelease; it does not publish one
-or change repository settings. Never move the alpha.1 tag or replace its existing assets.
+Alpha.2 is published. This guide prepares a separate beta prerelease; it does not create tags,
+change settings or publish anything automatically. Preserve existing release tags/assets.
 
-## 1. Merge the version preparation
+## 1. Merge and validate the preparation
 
-Use a clean branch release/0.4.0-alpha.2 from updated main, apply the version/docs patch, then run
-RELEASING.md's complete build, CTest and packaging commands. Push a PR and wait for required checks
-and reviews under the main ruleset. The earlier implementation CI does not validate a new version commit.
-Do not commit builds, archives, Python environments, databases, secrets or delivery-aid files.
+Merge the beta.1 preparation PR through the main ruleset after required checks and review.
+Confirm the merged source contains all of the following before creating a tag:
 
-## 2. Tag the exact reviewed commit
+- VERSION contains exactly 0.4.0-beta.1.
+- The first versioned CHANGELOG.md section is [0.4.0-beta.1].
+- docs/RELEASE_NOTES.md begins with '# Axon 0.4.0-beta.1'.
+- Required native CI passes all 55 CTest entries, including beta.integration and release.metadata.
+- The acceptance evidence and remaining manual checks in BETA_SCOPE.md are reviewed.
 
-After merging the preparation PR:
+Do not commit delivery aids, generated archives, build folders, environments, local databases or secrets.
+A green run for an earlier commit does not validate the new beta commit.
 
-```bash
-git switch main
-git pull --ff-only origin main
-git remote -v
-git status --short
-bash scripts/check-release.sh
-git log -1 --oneline
-git fetch origin --tags
-git tag -l v0.4.0-alpha.2
-```
+## 2. Create the tag on the reviewed commit
 
-Confirm official origin, no working-tree changes, VERSION 0.4.0-alpha.2, the approved commit and
-that v0.4.0-alpha.2 does not already exist. If it exists, inspect it; do not recreate or force-move it.
-Only after those checks:
+In the repository's Tags page, use the create-tag control if it is available. Otherwise use
+Releases > Draft a new release > Choose a tag > Create new tag, targeting the reviewed merged
+commit on main. Use v0.4.0-beta.1, title 'Axon 0.4.0-beta.1', and mark it as a prerelease.
+Copy docs/RELEASE_NOTES.md into the public description and save a draft.
 
-```bash
-git tag -a v0.4.0-alpha.2 -m "Axon 0.4.0-alpha.2"
-git push origin v0.4.0-alpha.2
-```
+Saving a draft may leave a new tag uncreated. Verify the tag actually exists on the Tags page;
+do not assume a draft started CI. If the tag remains absent, stop before claiming a tag build exists; create it using the
+repository's available tag controls and verify its exact target. Do not publish an empty release
+just to trigger a build.
 
-The push triggers CI, not a GitHub release. Verify the tag run's source SHA and all jobs; inspect
-experimental macOS as well, since it remains non-blocking. Do not use an unrelated PR artifact.
+Check the source VERSION at the tag and the commit SHA before proceeding. If a tag already exists,
+inspect it and stop on a mismatch; do not force-move a published tag. A tag does not itself provide
+release notes, binary assets or publication.
 
-## 3. Accept artifacts from the tag run
+## 3. Download and accept the tag artifacts
 
-Download windows-x64-candidate-<TAG_SHA> and linux-validation-<TAG_SHA> from that trusted Actions run.
-Extract the Actions container ZIPs first. Their outer digests are not the portable archive hashes.
-Put the actual portable archives and their own .sha256 files into dist/:
+Open the Axon CI execution whose ref is v0.4.0-beta.1 and verify its SHA is the reviewed tag commit.
+Wait for all required jobs, and inspect experimental macOS separately because it is non-blocking.
+At the bottom of that run download windows-x64-candidate-<TAG_SHA> and linux-validation-<TAG_SHA>.
 
-```bash
-cd dist
-sha256sum -c axon-v0.4.0-alpha.2-windows-x64.zip.sha256
-sha256sum -c axon-v0.4.0-alpha.2-linux-x86_64.tar.gz.sha256
-cd ..
-```
+Extract those Actions ZIP containers. The files to attach to the release are the INNER archives:
 
-Run PORTABLE.md against each exact artifact on its target OS. BUILD_INFO.txt must identify the tag
-commit with a clean source state. Confirm the CLI reports 0.4.0-alpha.2, run self-tests/examples,
-and record OS/architecture/results. Use a second Windows machine where available; external Python
-acceptance additionally requires a selected interpreter, while native/SQLite execution does not.
-Linux archives require their system libraries. No macOS binary or registry image is promised.
-If artifacts are rebuilt, rerun their acceptance/checksums; do not reuse evidence from an older file.
+- axon-v0.4.0-beta.1-windows-x64.zip and its matching .zip.sha256
+- axon-v0.4.0-beta.1-linux-x86_64.tar.gz and its matching .tar.gz.sha256
 
-## 4. Draft the prerelease
+Do not upload the Actions containers as runtime downloads. They have different hashes.
+These downloads do not automatically populate a local source checkout's dist folder.
+Verify the archive checksums and extracted MANIFEST.sha256; inspect BUILD_INFO.txt for the exact
+source SHA and clean state. Run PORTABLE.md on each target OS, including the integrated runner.
+Native smoke tests do not require Python; Python/integrated acceptance requires the host interpreter.
+Record OS/compiler/Python/model details and actual results in the release evidence.
 
-Use the existing tag, title Axon 0.4.0-alpha.2, and mark the release as a prerelease. Copy the complete
-body from docs/RELEASE_NOTES.md, adjusting platform/download details to the assets actually accepted.
-The following optional GitHub CLI command assumes both OS archives were downloaded and accepted:
+## 4. Complete the draft and publish
 
-```bash
-gh release create v0.4.0-alpha.2 --repo axon-software-foundation/axon-core --verify-tag --draft --prerelease --title "Axon 0.4.0-alpha.2" --notes-file docs/RELEASE_NOTES.md dist/axon-v0.4.0-alpha.2-windows-x64.zip dist/axon-v0.4.0-alpha.2-windows-x64.zip.sha256 dist/axon-v0.4.0-alpha.2-linux-x86_64.tar.gz dist/axon-v0.4.0-alpha.2-linux-x86_64.tar.gz.sha256 THIRD_PARTY_NOTICES.md
-```
+Edit the draft, choose the existing verified tag, and attach only archives/checksums that passed
+acceptance. Preserve third-party notices in the packages; optionally attach THIRD_PARTY_NOTICES.md
+from the exact tag as a separate convenience asset. Keep the public release body in English and
+state only platforms actually accepted. Leave 'Set as a pre-release' enabled.
 
-If only one platform has passed acceptance, attach only its archive/checksum and state that scope.
-Do not upload the outer Actions ZIP as the runtime download. Review notices/provenance and the
-working private reporting/contact channel; policy documents alone are not evidence of settings.
-Publishing the reviewed draft is the final separate action. Keep prerelease status and do not
-present it as a stable Latest release. This repository workflow does not sign binaries.
-
-## 5. Community and the path to stable
-
-Point release/download links at actual accepted assets after publication. Website hosting/design is
-separate and not modified by this Core patch. Direct issues/discussions to the official repository.
-Record feedback with concrete reproduction and acceptance criteria. Agree the first stable release's
-supported scope after alpha.2; later database drivers, MCP and scraping need not all ship in it.
-See STABLE_RELEASE.md for the beta/stable decision and remaining boundaries.
+Publish the reviewed draft as a separate final action. Open the published page and test download
+links. Do not advertise stable/latest status, macOS packages, signing or registry images that do
+not exist. Report release defects with a concrete reproduction; do not replace published files
+silently. Website deployment is owned separately; this Core preparation does not change it.

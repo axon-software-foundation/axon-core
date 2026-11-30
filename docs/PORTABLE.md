@@ -42,7 +42,7 @@ There is no macOS archive target yet.
 From the directory containing the archive and its checksum, in Git Bash:
 
 ```bash
-sha256sum -c axon-v0.4.0-alpha.2-windows-x64.zip.sha256
+sha256sum -c axon-v0.4.0-beta.1-windows-x64.zip.sha256
 ```
 
 From the extracted root, Git Bash/Linux can check `sha256sum -c MANIFEST.sha256`.
@@ -65,3 +65,24 @@ executable (or use the platform default on PATH). Install required packages into
 Native Axon and SQLite do not require it. The packaging check uses the build host's discovered
 Python to run the extracted Python acceptance example from an unrelated directory with spaces;
 this verifies interop without claiming a self-contained Python distribution. See PYTHON_INTEROP.md.
+
+## Beta integrated acceptance on the extracted package
+
+The portable includes tests/run_beta_acceptance.py and examples/validation/beta_acceptance.axon.
+From the extracted root on Windows PowerShell, with Python installed:
+
+```powershell
+python .\tests\run_beta_acceptance.py --axon .\bin\axon.exe
+```
+
+On Linux:
+
+```bash
+python3 tests/run_beta_acceptance.py --axon ./bin/axon
+```
+
+This starts a loopback HTTP fixture and executes real parallel HTTP, SQLite, Python and shell
+operations in an unrelated temporary working directory. It cleans up automatically and needs
+no model/server/public network or third-party Python package. The Axon example alone expects a
+configuration created by the runner. Add `--ollama` only when real Ollama/llama3.2 is available;
+inspect accuracy manually. The native smoke tests above still work without Python.
