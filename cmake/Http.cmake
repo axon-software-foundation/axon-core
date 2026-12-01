@@ -32,9 +32,17 @@ if(AXON_BUNDLED_CURL)
     # Do not build upstream's own test suite as part of Axon's default build.
     set(_axon_testing ${BUILD_TESTING})
     set(BUILD_TESTING OFF)
+    # Prefer the upstream download host to avoid transient GitHub release-asset
+    # redirects (HTTP 618). CMake tries the next URL if a source fails.
+    # Both sources must provide the exact same pinned archive.
     FetchContent_Declare(axon_curl
-        URL https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.xz
-        URL_HASH SHA256=8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5)
+        URL
+            https://curl.se/download/curl-8.23.0.tar.xz
+            https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.xz
+        URL_HASH SHA256=8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5
+        TLS_VERIFY ON
+        TIMEOUT 120
+        INACTIVITY_TIMEOUT 30)
     FetchContent_MakeAvailable(axon_curl)
     set(BUILD_TESTING ${_axon_testing})
     set(AXON_CURL_TARGET libcurl_static)

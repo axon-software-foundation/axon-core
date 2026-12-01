@@ -564,6 +564,104 @@ void test_logic_or() {
     ASSERT_TRUE(v.kind == Value::Kind::Bool && v.b == true);
 }
 
+
+void test_logic_short_circuit_skips_rhs() {
+    for (const std::string op : {"and", "&&", "or", "||"}) {
+        const bool is_and = op == "and" || op == "&&";
+        auto value = run("func fail() { raise \"must not run\" } main { return " +
+            std::string(is_and ? "false " : "true ") + op + " fail() }");
+        ASSERT_TRUE(value.kind == Value::Kind::Bool);
+        ASSERT_EQ(value.b, !is_and);
+    }
+}
+
+void test_logic_boolean_results() {
+    // Both spellings retain boolean results rather than returning an operand.
+    for (const std::string op : {"and", "&&", "or", "||"}) {
+        const bool is_and = op == "and" || op == "&&";
+        for (bool left : {false, true}) for (bool right : {false, true}) {
+            auto value = run("main { return " + std::string(left ? "true " : "false ") +
+                op + (right ? " true }" : " false }"));
+            ASSERT_TRUE(value.kind == Value::Kind::Bool);
+            ASSERT_EQ(value.b, is_and ? left && right : left || right);
+        }
+    }
+    for (const std::string expression : {
+            "0 and 42", "null && true", "\"\" or 0", "7 && \"yes\"",
+            "null or \"yes\"", "\"yes\" || 0"}) {
+        auto value = run("main { return " + expression + " }");
+        ASSERT_TRUE(value.kind == Value::Kind::Bool);
+        const bool expected = expression == "7 && \"yes\"" ||
+            expression == "null or \"yes\"" || expression == "\"yes\" || 0";
+        ASSERT_EQ(value.b, expected);
+    }
+}
+
+void test_logic_short_circuit_error_recovery() {
+    for (const std::string expression : {"true and (1 / 0)", "true && (1 / 0)",
+            "false or (1 / 0)", "false || (1 / 0)", "(1 / 0) and false",
+            "(1 / 0) || true"}) {
+        auto value = run("main { caught=false try { value=" + expression +
+            " } catch err { if err != \"DivisionByZero\" { raise err } caught=true } "
+            "if caught == false { raise \"required operand was skipped\" } return 42 }");
+        ASSERT_EQ(value.n, 42.0);
+    }
+}
+
+void test_logic_short_circuit_sql_effects() {
+    // A real in-memory database observes evaluation count and left-to-right order.
+    auto value = run(R"AXON(
+        func mark(db, label, answer) {
+            sql->execute(db, "INSERT INTO events(label) VALUES (?)", [label])
+            return answer
+        }
+        main {
+            db=sql->connect({"driver":"sqlite", "database":":memory:"})
+            sql->execute(db, "CREATE TABLE events(label TEXT)")
+            a=mark(db,"left-and",false) and mark(db,"skip-and",true)
+            b=mark(db,"left-or",true) || mark(db,"skip-or",false)
+            c=mark(db,"left-required-and",true) && mark(db,"right-and",true)
+            d=mark(db,"left-required-or",false) or mark(db,"right-or",true)
+            rows=sql->query(db,"SELECT label FROM events ORDER BY rowid")
+            sql->close(db)
+            return rows
+        }
+    )AXON");
+    const std::vector<std::string> expected={"left-and", "left-or", "left-required-and",
+        "right-and", "left-required-or", "right-or"};
+    ASSERT_TRUE(value.kind == Value::Kind::List);
+    ASSERT_EQ(value.list.size(), expected.size());
+    for (size_t i=0; i<expected.size(); ++i)
+        ASSERT_EQ(value.list[i].dict.at("label").s, expected[i]);
+}
+
+void test_logic_short_circuit_nested() {
+    auto value = run(R"AXON(
+        func fail() { raise "nested RHS must not run" }
+        main {
+            a=false and fail() or true
+            b=true || (false && fail())
+            c=(true or fail()) and (false || true)
+            d=not (false && fail())
+            return a && b and c && d
+        }
+    )AXON");
+    ASSERT_TRUE(value.kind == Value::Kind::Bool && value.b);
+}
+
+void test_logic_short_circuit_parallel() {
+    auto value = run(R"AXON(
+        main {
+            parallel {
+                a=false and (1 / 0)
+                b=true || (1 / 0)
+            }
+            return a == false && b == true
+        }
+    )AXON");
+    ASSERT_TRUE(value.kind == Value::Kind::Bool && value.b);
+}
+
 void test_logic_not() {
     auto v = run(R"(
         flow F { input = "x" }
@@ -1583,6 +1681,13 @@ int main() {
     TEST(logic_and);
     TEST(logic_or);
     TEST(logic_not);
+    TEST(logic_short_circuit_skips_rhs);
+    TEST(logic_boolean_results);
+    TEST(logic_short_circuit_error_recovery);
+    TEST(logic_short_circuit_sql_effects);
+    TEST(logic_short_circuit_nested);
+    TEST(logic_short_circuit_parallel);
+
 
     std::cout << "\n── Task Graph ──────────────────────────────\n";
     TEST(run_task_graph);

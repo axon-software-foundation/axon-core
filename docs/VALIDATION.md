@@ -29,12 +29,30 @@ delays examples. It stops on failure. Python 3.9+ is required for the complete t
 OCR tool or public network service is required.
 The baseline's external-service detection can print an informational Ollama-unavailable message.
 
+## Logical short-circuit stabilization after beta.1
+
+Six interpreter regression groups cover both operator spellings, all boolean combinations,
+non-boolean truthiness, skipped and required errors, required left operands, native SQLite
+evaluation count/order, nested expressions and independent parallel branches.
+`cli.logical_short_circuit` executes the full service-free acceptance program; `docs.examples`
+also executes the logical guard example from LANGUAGE.md. This adds one CTest entry (56 total).
+The interpreter case count below describes the historical baseline, not these additions.
+
+```bash
+./build-validation/axon run examples/validation/logical_short_circuit.axon
+```
+
+On Windows use `./build-validation/axon.exe`. No model, Python block, shell command,
+network service or persistent database is used by this example. The complete CTest suite
+still requires the documented test dependencies. Changed behavior: skipped RHS effects no
+longer occur; move intentionally unconditional work to a separate statement.
+
 ## What the checks establish
 
 - Runtime suite: 33 cases covering graph traversal, actor state, scheduler and runtime/session memory.
 - Interpreter suite: 141 cases covering expressions, functions, task input/output and delays, among others.
   Eight new cases cover strict user-function arity, closures, recovery and rejection before side effects.
-- CTest: 55 entries, including the two suites, CLI regressions/version and `docs.examples`.
+- Baseline CTest: 55 entries, including the two suites, CLI regressions/version and `docs.examples`.
   The new CLI cases check direct and imported arity failures, exit status and call-line diagnostics.
   CTest reuses suites; do not add these counts as independent unit tests.
 - `docs.examples` reads the actual `axon` fences from README, LANGUAGE and MODULES. Each is marked

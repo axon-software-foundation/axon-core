@@ -1,0 +1,82 @@
+# No network, model, Python, shell or persistent files are required.
+func forbidden() {
+    raise "This operand must not execute"
+}
+
+func record(db, label, answer) {
+    sql->execute(db, "INSERT INTO events(label) VALUES (?)", [label])
+    return answer
+}
+
+main {
+    # Both spellings skip unnecessary work and retain boolean results.
+    a = false and forbidden()
+    b = false && (1 / 0)
+    c = true or forbidden()
+    d = true || (1 / 0)
+    if a != false { raise "and result" }
+    if b != false { raise "&& result" }
+    if c != true { raise "or result" }
+    if d != true { raise "|| result" }
+    print("PASS 01: unnecessary operands are skipped")
+
+    # Existing truthiness is preserved; operators return bool, not an operand.
+    first = 7 and "context"
+    second = null or "fallback"
+    third = "" || 0
+    if typeof(first) != "bool" { raise "and must return bool" }
+    if typeof(second) != "bool" { raise "or must return bool" }
+    if first != true { raise "truthy and" }
+    if second != true { raise "truthy fallback" }
+    if third != false { raise "falsey operands" }
+    print("PASS 02: boolean results and truthiness")
+
+    # Errors still propagate when the right operand is required.
+    caught_and = false
+    try { required = true and (1 / 0) } catch err {
+        if err != "DivisionByZero" { raise err }
+        caught_and = true
+    }
+    caught_or = false
+    try { required = false || forbidden() } catch err {
+        if err != "This operand must not execute" { raise err }
+        caught_or = true
+    }
+    if caught_and == false { raise "required and operand was skipped" }
+    if caught_or == false { raise "required or operand was skipped" }
+    if 20 + 22 != 42 { raise "recovery failed" }
+    print("PASS 03: required errors and recovery")
+
+    # Native SQL observes exactly which operands executed and their order.
+    db = sql->connect({"driver": "sqlite", "database": ":memory:"})
+    sql->execute(db, "CREATE TABLE events(label TEXT)")
+    skipped_and = record(db, "left-and", false) and record(db, "skip-and", true)
+    skipped_or = record(db, "left-or", true) || record(db, "skip-or", false)
+    required_and = record(db, "left-required-and", true) && record(db, "right-and", true)
+    required_or = record(db, "left-required-or", false) or record(db, "right-or", true)
+    rows = sql->query(db, "SELECT label FROM events ORDER BY rowid")
+    sql->close(db)
+    expected = ["left-and", "left-or", "left-required-and", "right-and", "left-required-or", "right-or"]
+    if rows.length() != expected.length() { raise "unexpected SQL side effects" }
+    i = 0
+    for label in expected {
+        if rows[i]["label"] != label { raise "operand executed twice or out of order" }
+        i = i + 1
+    }
+    if sql->is_open(db) { raise "connection not closed" }
+    print("PASS 04: native side effects execute once in source order")
+
+    nested = (true or forbidden()) and (false || true)
+    if nested != true { raise "nested logic" }
+    if not (false && forbidden()) != true { raise "not logic" }
+    print("PASS 05: nested expressions")
+
+    parallel {
+        guarded_false = false and (1 / 0)
+        guarded_true = true || forbidden()
+    }
+    if guarded_false != false { raise "parallel and" }
+    if guarded_true != true { raise "parallel or" }
+    print("PASS 06: parallel branch evaluation")
+    print("PASS logical short-circuit acceptance")
+}

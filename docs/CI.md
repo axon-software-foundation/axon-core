@@ -29,6 +29,22 @@ Compiler/configuration logs remain in the job log even when no CTest file was pr
 On tags, `check-release.sh` requires `v` followed by VERSION and a matching changelog heading.
 The workflow does not create releases, push commits, sign binaries or publish images.
 
+## Pinned curl downloads
+
+Bundled curl (the Windows default, also usable on Unix) downloads curl 8.23.0
+from `https://curl.se/download/curl-8.23.0.tar.xz` first, with the GitHub release
+archive as an ordered fallback. Both URLs are constrained by the same existing
+SHA-256; TLS certificate verification is explicit. The download has a 120-second
+operation timeout and a 30-second inactivity timeout. No runtime HTTP timeout,
+TLS backend, dependency version or compiler warning policy is changed.
+
+This avoids making every clean Windows build depend on GitHub's transient signed
+release-asset redirect, which has returned HTTP 618. CMake performs source fallback
+inside the build; maintainers should not routinely need to rerun a job. If neither
+source provides the verified archive, configuration still fails rather than using
+unchecked contents or skipping validation. A verified archive already in the build
+directory can be reused. This change does not add a shared Actions cache.
+
 ## Diagnose and release
 
 Open the first failing step and preserve its complete diagnostic. A Windows BAD_COMMAND may mean

@@ -217,7 +217,7 @@ if(BUILD_TESTING)
     foreach(case_name suites missing_suite failing_suite smoke flows
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
-            uncaught_raise function_raise caught_raise division_zero
+            uncaught_raise function_raise caught_raise division_zero logical_short_circuit
             task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended flow_database)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}
