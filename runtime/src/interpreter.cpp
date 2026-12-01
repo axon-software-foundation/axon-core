@@ -76,6 +76,64 @@ void validate_delay(double seconds, const std::string& owner) {
     if (!std::isfinite(seconds) || seconds < 0)
         throw std::runtime_error(owner + ": delay must be finite and non-negative");
 }
+
+// Validate public CSV/JSON arguments before conversion or filesystem effects.
+void validate_data_call(const std::string& module, const std::string& function,
+                        const std::vector<Value>& args) {
+    if (module != "csv" && module != "json") return;
+    const std::string prefix = (module == "csv" ? "CsvError: " : "JsonError: ") +
+                               module + "->" + function + ": ";
+    auto fail = [&](const std::string& message) { throw RaiseSignal{prefix + message}; };
+    size_t minimum = 1, maximum = 1;
+    if (function == "parse") maximum = module == "csv" ? 3 : 1;
+    else if (function == "stringify") maximum = 2;
+    else if (function == "write") { minimum = 2; maximum = module == "csv" ? 2 : 3; }
+    else fail("unknown function");
+    if (args.size() < minimum || args.size() > maximum)
+        fail("expected " + std::to_string(minimum) +
+             (minimum == maximum ? "" : " through " + std::to_string(maximum)) +
+             " arguments, got " + std::to_string(args.size()));
+
+    if (function == "write" && (args[0].kind != Value::Kind::String ||
+            args[0].s.empty() || args[0].s.find('\0') != std::string::npos))
+        fail("path must be a non-empty string without NUL");
+
+    if (module == "csv") {
+        if (function == "parse") {
+            if (args[0].kind != Value::Kind::String) fail("text must be a string");
+            if (args.size() == 3 && args[2].kind != Value::Kind::Bool)
+                fail("header must be bool");
+        } else {
+            const Value& rows = args[function == "write" ? 1 : 0];
+            if (rows.kind != Value::Kind::List) fail("rows must be a list");
+            if (!rows.list.empty()) {
+                const auto kind = rows.list.front().kind;
+                if (kind != Value::Kind::Dict && kind != Value::Kind::List)
+                    fail("rows must contain dictionaries or lists");
+                for (const auto& row : rows.list)
+                    if (row.kind != kind) fail("rows must use the same container type");
+            }
+        }
+        if (function != "write" && args.size() >= 2) {
+            const Value& delimiter = args[1];
+            if (delimiter.kind != Value::Kind::String || delimiter.s.size() != 1 ||
+                delimiter.s[0] == '\0' || delimiter.s[0] == '\r' ||
+                delimiter.s[0] == '\n' || delimiter.s[0] == '"')
+                fail("delimiter must be one byte other than NUL, CR, LF or quote");
+        }
+    } else {
+        if (function == "parse" && args[0].kind != Value::Kind::String &&
+                args[0].kind != Value::Kind::Dict && args[0].kind != Value::Kind::List)
+            fail("text must be a string, dictionary or list");
+        const size_t position = function == "write" ? 2 : 1;
+        if (function != "parse" && args.size() > position) {
+            const Value& indent = args[position];
+            if (indent.kind != Value::Kind::Number || !std::isfinite(indent.n) ||
+                std::floor(indent.n) != indent.n || indent.n < 0 || indent.n > 32)
+                fail("indent must be a finite integer from 0 through 32");
+        }
+    }
+}
 } // namespace
 
 // ─────────────────────────────────────────────────────────────
@@ -2570,6 +2628,7 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
             throw RaiseSignal{error.what()};
         }
     }
+    validate_data_call(mod, fn, args);
     std::unique_lock<std::recursive_timed_mutex> native_guard;
     if(mod != "shell" || fn != "exec") native_guard = native_lock();
 
@@ -2640,8 +2699,7 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
 
     // ── csv->parse(text, delimiter=",") ─────────────────────
     if (mod == "csv" && fn == "parse") {
-        if (args.empty()) return Value::null();
-        char delim = args.size() >= 2 ? to_string(args[1])[0] : ',';
+        char delim = args.size() >= 2 ? args[1].s[0] : ',';
         bool header = args.size() >= 3 ? args[2].b : true;
         Value r = csv_parse(to_string(args[0]), delim, header);
         log(AXON_LOG_INFO, "csv->parse: " + std::to_string(r.list.size()) + " rows");
@@ -2650,14 +2708,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
 
     // ── csv->stringify(data, delimiter=",") ──────────────────
     if (mod == "csv" && fn == "stringify") {
-        if (args.empty()) return Value::from(std::string(""));
-        char delim = args.size() >= 2 ? to_string(args[1])[0] : ',';
+        char delim = args.size() >= 2 ? args[1].s[0] : ',';
         return Value::from(csv_stringify(args[0], delim));
     }
 
     // ── csv->write(path, data) ────────────────────────────────
     if (mod == "csv" && fn == "write") {
-        if (args.size() < 2) return Value::from(false);
         std::string path = to_string(args[0]);
         std::string text = csv_stringify(args[1]);
         std::ofstream f(path);
@@ -2669,7 +2725,6 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
 
     // ── json->parse(text) ─────────────────────────────────────
     if (mod == "json" && fn == "parse") {
-        if (args.empty()) return Value::null();
         // If already a parsed Value (Dict/List), return as-is
         if (args[0].kind == Value::Kind::Dict ||
             args[0].kind == Value::Kind::List)
@@ -2681,14 +2736,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
 
     // ── json->stringify(value, indent=0) ──────────────────────
     if (mod == "json" && fn == "stringify") {
-        if (args.empty()) return Value::from(std::string("{}"));
         int indent = args.size() >= 2 ? (int)args[1].n : 0;
         return Value::from(json_stringify(args[0], indent));
     }
 
     // ── json->write(path, value, indent=2) ────────────────────
     if (mod == "json" && fn == "write") {
-        if (args.size() < 2) return Value::from(false);
         std::string path = to_string(args[0]);
         int indent = args.size() >= 3 ? (int)args[2].n : 2;
         std::string text = json_stringify(args[1], indent);
