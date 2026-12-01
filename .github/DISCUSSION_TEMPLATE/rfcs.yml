@@ -1,0 +1,39 @@
+title: '[RFC idea] '
+body:
+- type: markdown
+  attributes:
+    value: English and Spanish are welcome. Use synthetic examples and remove secrets/private data. For
+      security vulnerabilities, follow [SECURITY.md](https://github.com/axon-software-foundation/axon-core/blob/main/SECURITY.md).
+- type: textarea
+  id: problem
+  attributes:
+    label: Problem and motivation
+  validations:
+    required: true
+- type: textarea
+  id: design
+  attributes:
+    label: Proposed design and examples
+    description: Define inputs, outputs, errors and compatibility. Do not assign an official RFC number.
+  validations:
+    required: true
+- type: textarea
+  id: tradeoffs
+  attributes:
+    label: Alternatives, risks and resource use
+  validations:
+    required: true
+- type: textarea
+  id: validation
+  attributes:
+    label: How would the design be validated?
+  validations:
+    required: true
+- type: textarea
+  id: related
+  attributes:
+    label: Related issues and discussions
+  validations:
+    required: false
+labels:
+- rfc

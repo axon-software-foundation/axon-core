@@ -1,0 +1,34 @@
+title: '[Announcement] '
+labels:
+- announcement
+body:
+- type: markdown
+  attributes:
+    value: Official project communication. Link verified source, documentation and assets; do not claim
+      planned capabilities as implemented.
+- type: textarea
+  id: summary
+  attributes:
+    label: Announcement summary
+  validations:
+    required: true
+- type: textarea
+  id: details
+  attributes:
+    label: What is changing?
+    description: Explain who is affected, the relevant dates if agreed, and any required action.
+  validations:
+    required: true
+- type: textarea
+  id: references
+  attributes:
+    label: Official references
+    description: Link the relevant source, issue, PR or documentation.
+  validations:
+    required: true
+- type: textarea
+  id: participation
+  attributes:
+    label: How can the community participate?
+  validations:
+    required: false

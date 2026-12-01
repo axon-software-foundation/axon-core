@@ -1,34 +1,71 @@
 name: Bug report
 description: Report a reproducible problem in Axon Core.
-title: "[Bug]: "
+title: '[Bug]: '
+labels:
+- bug
+- status:needs-triage
 body:
-  - type: markdown
-    attributes:
-      value: "For vulnerabilities, follow SECURITY.md. Do not post credentials, personal data or private documents. Spanish and English are welcome."
-  - type: textarea
-    id: environment
-    attributes:
-      label: Version and environment
-      description: Include axon version output, OS, architecture, compiler and whether you used a downloaded ZIP or built from source.
-    validations:
-      required: true
-  - type: textarea
-    id: reproduce
-    attributes:
-      label: Minimal example and exact commands
-      description: Include the smallest .axon example that reproduces the problem. Identify external services if required.
-    validations:
-      required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected behavior
-    validations:
-      required: true
-  - type: textarea
-    id: observed
-    attributes:
-      label: Observed behavior and logs
-      description: Include the first error, full relevant diagnostics and exit code. Remove secrets.
-    validations:
-      required: true
+- type: markdown
+  attributes:
+    value: English and Spanish are welcome. Use synthetic examples and remove secrets/private data. For
+      security vulnerabilities, follow [SECURITY.md](https://github.com/axon-software-foundation/axon-core/blob/main/SECURITY.md).
+- type: textarea
+  id: version
+  attributes:
+    label: Axon version and source
+    description: Paste axon version, and the commit/tag if built from source.
+  validations:
+    required: true
+- type: textarea
+  id: environment
+  attributes:
+    label: Environment
+    description: OS, architecture, compiler/build type, installed Python/Ollama/Tesseract versions when
+      relevant.
+  validations:
+    required: true
+- type: dropdown
+  id: area
+  attributes:
+    label: Affected area
+    options:
+    - Language / imports
+    - Agents / execution / parallel
+    - HTTP / transport
+    - SQLite / data
+    - Python / shell interop
+    - Files / documents / OCR / images
+    - Memory / embeddings
+    - Build / packages / CI
+    - Other
+  validations:
+    required: true
+- type: textarea
+  id: reproduction
+  attributes:
+    label: Minimal example and exact commands
+    description: Supply the smallest complete program, commands, prerequisites and synthetic input needed
+      to reproduce.
+  validations:
+    required: true
+- type: textarea
+  id: expected
+  attributes:
+    label: Expected behavior
+  validations:
+    required: true
+- type: textarea
+  id: observed
+  attributes:
+    label: Observed behavior and diagnostics
+    description: Include relevant logs, exit status and the first error. Remove credentials and private
+      paths/data.
+  validations:
+    required: true
+- type: textarea
+  id: impact
+  attributes:
+    label: Impact and workaround
+    description: Describe what is blocked, frequency and any workaround; maintainers assign priority.
+  validations:
+    required: false

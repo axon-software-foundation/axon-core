@@ -1,0 +1,162 @@
+name: Axon CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version in VERSION and the saved draft (without v)
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/cd.yml
+      - scripts/prepare_delivery.py
+      - tests/test_delivery.py
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/cd.yml
+      - scripts/prepare_delivery.py
+      - tests/test_delivery.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: axon-cd-${{ github.event.inputs.version || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  configuration:
+    name: Delivery regression checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test delivery gates without network writes
+        run: python3 -m unittest discover -s tests -p test_delivery.py -v
+
+  gate:
+    name: Verify source, CI and saved draft
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      version: ${{ steps.gate.outputs.version }}
+      ci_url: ${{ steps.gate.outputs.ci_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact version and successful main CI
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DELIVERY_VERSION: ${{ inputs.version }}
+        run: python3 scripts/prepare_delivery.py gate --version "$DELIVERY_VERSION"
+
+  linux:
+    name: Package Linux x86_64
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build libcurl4-openssl-dev libssl-dev python3
+      - name: Configure, build, test and verify extracted package
+        shell: bash
+        env:
+          AXON_PACKAGE_BUILD_DIR: ${{ github.workspace }}/build-cd
+        run: bash scripts/package.sh -G Ninja -DPython3_EXECUTABLE=/usr/bin/python3 -DAXON_WARNINGS_AS_ERRORS=ON
+      - name: Verify source identity and checksum
+        env:
+          DELIVERY_VERSION: ${{ needs.gate.outputs.version }}
+          DELIVERY_SHA: ${{ needs.gate.outputs.sha }}
+          DELIVERY_CI: ${{ needs.gate.outputs.ci_url }}
+        run: python3 scripts/prepare_delivery.py record --version "$DELIVERY_VERSION" --sha "$DELIVERY_SHA" --platform linux-x86_64 --directory dist --ci-url "$DELIVERY_CI"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: axon-cd-linux-${{ needs.gate.outputs.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Package Windows x64
+    needs: gate
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-python
+      - name: Configure, build, test and verify extracted package
+        env:
+          AXON_PACKAGE_BUILD_DIR: ${{ github.workspace }}/build-cd
+        run: bash scripts/package.sh -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DAXON_WARNINGS_AS_ERRORS=ON
+      - name: Verify source identity and checksum
+        env:
+          DELIVERY_VERSION: ${{ needs.gate.outputs.version }}
+          DELIVERY_SHA: ${{ needs.gate.outputs.sha }}
+          DELIVERY_CI: ${{ needs.gate.outputs.ci_url }}
+        run: python scripts/prepare_delivery.py record --version "$DELIVERY_VERSION" --sha "$DELIVERY_SHA" --platform windows-x64 --directory dist --ci-url "$DELIVERY_CI"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: axon-cd-windows-${{ needs.gate.outputs.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  draft:
+    name: Attach verified packages to saved draft
+    needs: [gate, linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: axon-cd-*
+          path: ${{ runner.temp }}/axon-delivery
+          merge-multiple: true
+      - name: Recheck packages and keep release unpublished
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DELIVERY_VERSION: ${{ needs.gate.outputs.version }}
+          DELIVERY_SHA: ${{ needs.gate.outputs.sha }}
+          DELIVERY_DIR: ${{ runner.temp }}/axon-delivery
+        run: python3 scripts/prepare_delivery.py draft --version "$DELIVERY_VERSION" --sha "$DELIVERY_SHA" --directory "$DELIVERY_DIR"
