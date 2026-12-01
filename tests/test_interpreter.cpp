@@ -717,6 +717,118 @@ void test_graph_execution_order() {
     ASSERT_EQ(s, std::string("123"));
 }
 
+
+static void expect_data_error(const std::string& expression, const std::string& prefix) {
+    auto value = run("main { caught=false try { value=" + expression +
+        " } catch err { if err.find(\"" + prefix + "\") != 0 { raise err } caught=true } "
+        "if caught == false { raise \"invalid native argument was accepted\" } "
+        "return json->parse(\"{\\\"ok\\\":42}\")[\"ok\"] }");
+    ASSERT_EQ(value.n, 42.0);
+}
+
+void test_data_module_arity() {
+    for (const std::string expression : {"csv->parse()", "csv->parse(\"\",\",\",true,0)",
+            "csv->stringify()", "csv->stringify([],\",\",0)", "csv->write()",
+            "csv->write(\"unused\")", "csv->write(\"unused\",[],0)"})
+        expect_data_error(expression, "CsvError:");
+    for (const std::string expression : {"json->parse()", "json->parse(\"null\",0)",
+            "json->stringify()", "json->stringify(null,0,0)", "json->write()",
+            "json->write(\"unused\")", "json->write(\"unused\",null,0,0)"})
+        expect_data_error(expression, "JsonError:");
+}
+
+void test_csv_argument_types() {
+    for (const std::string expression : {"csv->parse(42)", "csv->parse(null)",
+            "csv->parse([])", "csv->parse(\"a\",\",\",1)",
+            "csv->parse(\"a\",\",\",\"true\")", "csv->stringify(\"rows\")",
+            "csv->stringify({})", "csv->stringify([1])", "csv->stringify([{},[]])",
+            "csv->write(\"unused\",true)", "csv->write(\"unused\",[[],{}])"})
+        expect_data_error(expression, "CsvError:");
+}
+
+void test_csv_delimiter_validation() {
+    for (const std::string delimiter : {"\"\"", "\";;\"", "\"é\"", "42", "true", "null",
+            "[]", "\"\\n\"", "\"\\\"\"", "json->parse(\"\\\"\\\\u0000\\\"\")",
+            "json->parse(\"\\\"\\\\r\\\"\")"}) {
+        expect_data_error("csv->parse(\"a\\nx\\n\"," + delimiter + ")", "CsvError:");
+        expect_data_error("csv->stringify([]," + delimiter + ")", "CsvError:");
+    }
+}
+
+void test_json_argument_types_and_indent() {
+    for (const std::string expression : {"json->parse(42)", "json->parse(true)", "json->parse(null)"})
+        expect_data_error(expression, "JsonError:");
+    for (const std::string indent : {"-1", "0.5", "33", "99999999999999999999999999999999999",
+            "\"2\"", "true", "null", "[]", "{}", "(0 % 0)", "(10 ** 1000)"}) {
+        expect_data_error("json->stringify({\"v\":1}," + indent + ")", "JsonError:");
+        expect_data_error("json->write(\"unused\",{\"v\":1}," + indent + ")", "JsonError:");
+    }
+}
+
+void test_data_module_paths_and_unknown_calls() {
+    for (const std::string path : {"\"\"", "42", "null", "[]", "{}",
+            "json->parse(\"\\\"name\\\\u0000suffix\\\"\")"}) {
+        expect_data_error("csv->write(" + path + ",[])", "CsvError:");
+        expect_data_error("json->write(" + path + ",null)", "JsonError:");
+    }
+    expect_data_error("csv->unknown()", "CsvError:");
+    expect_data_error("json->unknown()", "JsonError:");
+}
+
+void test_data_module_diagnostics() {
+    expect_error("main { csv->parse() }",
+                 "CsvError: csv->parse: expected 1 through 3 arguments, got 0");
+    expect_error("main { json->parse(1,2) }",
+                 "JsonError: json->parse: expected 1 arguments, got 2");
+    expect_error("main { json->stringify(null,true) }",
+                 "JsonError: json->stringify: indent must be a finite integer from 0 through 32");
+}
+
+void test_data_module_valid_calls() {
+    auto value = run(R"AXON(
+        main {
+            rows=csv->parse("name;value\naxon;42\n", ";", true)
+            if rows[0]["value"] != 42 { raise "CSV parse" }
+            if csv->parse(csv->stringify(rows,";"),";")[0]["name"] != "axon" { raise "CSV roundtrip" }
+            no_header=csv->parse("axon\t42\n", "\t", false)
+            if no_header[0]["col1"] != 42 { raise "TSV/header" }
+            if csv->stringify([]) != "" { raise "empty rows" }
+            if csv->parse("").length() != 0 { raise "empty text" }
+            if csv->stringify([["a",1]],";") != "a;1\n" { raise "list rows" }
+            record={"v":[1,true,null]}
+            if json->parse(record)["v"][0] != 1 { raise "dict passthrough" }
+            if json->parse([42])[0] != 42 { raise "list passthrough" }
+            if json->parse("null") != null { raise "JSON null" }
+            if json->stringify(null) != "null" { raise "JSON stringify null" }
+            if json->stringify({"v":1},0) != "{\"v\":1}" { raise "compact JSON" }
+            for indent in [0,2,4,32] {
+                if json->parse(json->stringify(record,indent))["v"][1] != true { raise "JSON roundtrip" }
+            }
+            return true
+        }
+    )AXON");
+    ASSERT_TRUE(value.kind == Value::Kind::Bool && value.b);
+}
+
+void test_data_module_parallel_recovery() {
+    auto value = run(R"AXON(
+        func recover() {
+            caught=false
+            try { csv->parse("x", "") } catch err {
+                if err.find("CsvError:") != 0 { raise err }
+                caught=true
+            }
+            if caught == false { raise "missing CSV error" }
+            return json->parse("{\"v\":21}")["v"]
+        }
+        main {
+            parallel { left=recover() right=recover() }
+            return left+right
+        }
+    )AXON");
+    ASSERT_EQ(value.n,42.0);
+}
+
 void test_function_basic() {
     ASSERT_EQ(run("func add(a,b) { return a+b } main { return add(20,22) }").n, 42.0);
 }
@@ -1696,6 +1808,14 @@ int main() {
     TEST(graph_execution_order);
 
     std::cout << "\n-- Functions and native module regressions --\n";
+    TEST(data_module_arity);
+    TEST(csv_argument_types);
+    TEST(csv_delimiter_validation);
+    TEST(json_argument_types_and_indent);
+    TEST(data_module_paths_and_unknown_calls);
+    TEST(data_module_diagnostics);
+    TEST(data_module_valid_calls);
+    TEST(data_module_parallel_recovery);
     TEST(function_basic);
     TEST(function_recursion);
     TEST(function_anonymous);

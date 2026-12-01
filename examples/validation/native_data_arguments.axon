@@ -1,0 +1,107 @@
+# Service-free acceptance for CSV/JSON argument validation.
+# Run in a writable directory. Existing test files are never overwritten.
+func expect_error(prefix, action) {
+    caught = false
+    try { action() } catch err {
+        if err.find(prefix) != 0 { raise err }
+        caught = true
+    }
+    if caught == false { raise "Expected native argument error" }
+}
+
+func recovered_value() {
+    expect_error("CsvError:", func() { csv->parse("x", "") })
+    return json->parse("{\"value\":21}")["value"]
+}
+
+main {
+    expect_error("CsvError:", func() { csv->parse() })
+    expect_error("CsvError:", func() { csv->parse("", ",", true, 0) })
+    expect_error("CsvError:", func() { csv->stringify() })
+    expect_error("CsvError:", func() { csv->stringify([], ",", 0) })
+    expect_error("CsvError:", func() { csv->write("unused") })
+    expect_error("CsvError:", func() { csv->write("unused", [], 0) })
+    expect_error("JsonError:", func() { json->parse() })
+    expect_error("JsonError:", func() { json->parse("null", 0) })
+    expect_error("JsonError:", func() { json->stringify() })
+    expect_error("JsonError:", func() { json->stringify(null, 0, 0) })
+    expect_error("JsonError:", func() { json->write("unused") })
+    expect_error("JsonError:", func() { json->write("unused", null, 0, 0) })
+    print("PASS 01: missing and extra arguments")
+
+    for delimiter in ["", ";;", "\n", "\"", 42, true, null] {
+        expect_error("CsvError:", func() { csv->parse("name\naxon\n", delimiter) })
+        expect_error("CsvError:", func() { csv->stringify([], delimiter) })
+    }
+    nul = json->parse("\"\\u0000\"")
+    cr = json->parse("\"\\r\"")
+    expect_error("CsvError:", func() { csv->parse("x", nul) })
+    expect_error("CsvError:", func() { csv->parse("x", cr) })
+    print("PASS 02: invalid CSV delimiters")
+
+    expect_error("CsvError:", func() { csv->parse(42) })
+    expect_error("CsvError:", func() { csv->parse("a", ",", 1) })
+    expect_error("CsvError:", func() { csv->stringify("not rows") })
+    expect_error("CsvError:", func() { csv->stringify([1, 2]) })
+    expect_error("CsvError:", func() { csv->stringify([{}, []]) })
+    expect_error("JsonError:", func() { json->parse(true) })
+    expect_error("JsonError:", func() { json->parse(null) })
+    expect_error("CsvError:", func() { csv->unknown() })
+    expect_error("JsonError:", func() { json->unknown() })
+    print("PASS 03: invalid input types and unknown calls")
+
+    for indent in [-1, 0.5, 33, 99999999999999999999999999999999999, "2", true, null, []] {
+        expect_error("JsonError:", func() { json->stringify({"v":1}, indent) })
+    }
+    expect_error("JsonError:", func() { json->stringify({}, 0 % 0) })
+    expect_error("JsonError:", func() { json->stringify({}, 10 ** 1000) })
+    print("PASS 04: bounded finite JSON indentation")
+
+    rows = csv->parse("name;value\naxon;42\n", ";", true)
+    if rows[0]["value"] != 42 { raise "CSV parse" }
+    if csv->parse(csv->stringify(rows, ";"), ";")[0]["name"] != "axon" { raise "CSV roundtrip" }
+    if csv->parse("axon\t42\n", "\t", false)[0]["col1"] != 42 { raise "TSV parse" }
+    if csv->stringify([]) != "" { raise "empty CSV" }
+    if csv->parse("").length() != 0 { raise "empty CSV parse" }
+    record = {"items":[1, true, null]}
+    if json->parse(record)["items"][0] != 1 { raise "dictionary passthrough" }
+    if json->parse([42])[0] != 42 { raise "list passthrough" }
+    if json->stringify(null) != "null" { raise "JSON null" }
+    for indent in [0, 2, 4, 32] {
+        if json->parse(json->stringify(record, indent))["items"][1] != true { raise "JSON roundtrip" }
+    }
+    print("PASS 05: valid conversions and defaults")
+
+    # All argument checks happen before opening a file. Argument expressions
+    # themselves still evaluate normally; this is not a transaction/sandbox.
+    json_path = "axon-native-arguments.json"
+    csv_path = "axon-native-arguments.csv"
+    if file->exists(json_path) or file->exists(csv_path) {
+        raise "Test files already exist; use another working directory"
+    }
+    if file->write(json_path, "JSON SENTINEL") != true { raise "cannot create JSON sentinel" }
+    if file->write(csv_path, "CSV SENTINEL") != true { raise "cannot create CSV sentinel" }
+    expect_error("JsonError:", func() { json->write(json_path, record, "2") })
+    expect_error("JsonError:", func() { json->write(json_path, record, 33) })
+    expect_error("CsvError:", func() { csv->write(csv_path, "not rows") })
+    expect_error("CsvError:", func() { csv->write(csv_path, [[], {}]) })
+    expect_error("JsonError:", func() { json->write(42, record) })
+    expect_error("CsvError:", func() { csv->write("", rows) })
+    expect_error("JsonError:", func() { json->write("bad" + nul + "suffix", record) })
+    if file->read(json_path, true) != "JSON SENTINEL" { raise "invalid JSON call changed the file" }
+    if file->read(csv_path, true) != "CSV SENTINEL" { raise "invalid CSV call changed the file" }
+    print("PASS 06: invalid writes preserve existing files")
+
+    if json->write(json_path, record) != true { raise "valid JSON write failed" }
+    if csv->write(csv_path, rows) != true { raise "valid CSV write failed" }
+    if file->read(json_path)["items"][0] != 1 { raise "read JSON file" }
+    if file->read(csv_path)[0]["value"] != 42 { raise "read CSV file" }
+    if file->delete(json_path) != true { raise "JSON cleanup" }
+    if file->delete(csv_path) != true { raise "CSV cleanup" }
+    print("PASS 07: valid file writes, reads and cleanup")
+
+    parallel { left = recovered_value() right = recovered_value() }
+    if left + right != 42 { raise "parallel error recovery" }
+    print("PASS 08: independent parallel recovery")
+    print("PASS native data argument acceptance")
+}

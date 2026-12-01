@@ -4,6 +4,14 @@
 
 ### Fixed
 
+- CSV/JSON module calls validate argument counts, primary input types and options, with
+  catchable module-specific errors. Reject invalid CSV delimiters/header/row containers,
+  invalid paths and non-finite/fractional/out-of-range JSON indentation (0–32).
+  Invalid write arguments are rejected before opening files. Valid defaults and JSON
+  dictionary/list passthrough are preserved; legacy JSON text parsing is unchanged.
+  Calls relying on implicit coercion, ignored extra arguments or missing-input defaults
+  must pass valid typed arguments. Add native/CLI/documentation acceptance and recovery tests.
+
 - Logical `and`/`&&` and `or`/`||` now short-circuit in source order while preserving
   boolean results. Skipped operands no longer raise errors or execute native side effects.
   Required operands still execute exactly once and propagate errors. Code relying on eager

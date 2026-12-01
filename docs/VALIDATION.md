@@ -47,6 +47,26 @@ network service or persistent database is used by this example. The complete CTe
 still requires the documented test dependencies. Changed behavior: skipped RHS effects no
 longer occur; move intentionally unconditional work to a separate statement.
 
+## Native CSV/JSON argument stabilization
+
+Eight interpreter regression groups cover missing/extra arguments, primary input types,
+row container shape, invalid delimiters (including NUL/CR and UTF-8 multibyte text), finite
+bounded indentation, paths, unknown functions, diagnostic messages, valid defaults and
+parallel recovery. `cli.native_data_arguments` executes eight acceptance sections, including
+invalid writes that preserve sentinel files and valid write/read/cleanup. Two CLI negative
+cases verify uncaught CsvError/JsonError diagnostics and exit status 1. Together these add
+three CTest entries after the logical correction (59 total). MODULES.md includes a runnable
+error/recovery example checked by docs.examples.
+
+```bash
+./build-validation/axon run examples/validation/native_data_arguments.axon
+```
+
+Use `.exe` on Windows and a writable directory. The example refuses to overwrite existing
+`axon-native-arguments.json` / `.csv` test files and removes files on successful completion.
+No external service, model or Python block is required. It tests argument validation, not
+complete CSV/JSON format conformance, atomic writes or all native-module contracts.
+
 ## What the checks establish
 
 - Runtime suite: 33 cases covering graph traversal, actor state, scheduler and runtime/session memory.

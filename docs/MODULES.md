@@ -68,7 +68,52 @@ main {
 | `file->write(path, text)`, `file->append(path, text)` | Writes to the filesystem with the process user's permissions |
 | `file->exists(path)`, `file->delete(path)`, `file->mkdir(path)`, `file->rmdir(path)`, `file->ls(path)` | Native filesystem operations; not a sandbox |
 | `json->parse(text)`, `json->stringify(value, indent=0)`, `json->write(path, value, indent=2)` | Native JSON conversion; exhaustive malformed-input conformance is not established |
-| `csv->parse(text, delimiter=",", header=true)`, `csv->stringify(rows, delimiter=",")`, `csv->write(path, rows)` | Native CSV conversion; use a non-empty delimiter |
+| `csv->parse(text, delimiter=",", header=true)`, `csv->stringify(rows, delimiter=",")`, `csv->write(path, rows)` | Native CSV conversion; delimiter is exactly one byte, excluding NUL, CR, LF and quote |
+
+### CSV/JSON argument contract
+
+The six CSV/JSON calls above reject missing/extra arguments and invalid argument types with
+catchable `CsvError:` / `JsonError:` messages naming the call. Unknown CSV/JSON functions also
+raise an error. The accepted argument counts are 1–3 for CSV parse, 1–2 for either stringify,
+exactly 2 for CSV write, exactly 1 for JSON parse, and 2–3 for JSON write.
+
+- CSV parse requires string text, an optional single-byte delimiter and optional bool header.
+  The default delimiter is comma; tab is valid. Empty text returns an empty list.
+- CSV stringify/write require a list whose rows are all dictionaries or all lists; an empty
+  list remains valid. Row container validation does not establish complete CSV conformance,
+  cell-type fidelity, multiline parsing or heterogeneous-column support.
+- JSON parse accepts string text or an existing dictionary/list (legacy passthrough).
+  Use the string `"null"` for JSON null; a missing argument or an Axon null input is an error.
+- JSON indentation must be a finite integer from 0 through 32; zero is compact. Defaults
+  remain 0 for stringify and 2 for write. String/bool/fractional/negative/non-finite values
+  and excessive indentation are rejected before conversion to a native integer.
+- CSV/JSON write require a non-empty string path without NUL. Invalid arguments are rejected
+  before opening/truncating a file. Argument expressions still evaluate normally before
+  validation; their side effects are not rolled back. Filesystem open failures retain the
+  existing `false` result. This patch does not establish atomic or durable writes.
+
+Compatibility correction after beta.1: these calls no longer silently coerce invalid inputs,
+ignore extra arguments, truncate multi-byte delimiters or return placeholder defaults when
+required arguments are missing. Pass correctly typed arguments and catch the module error.
+This validation scope does not change the permissive legacy JSON text parser; it is distinct
+from the strict HTTP response JSON parser and does not promise malformed-text conformance.
+Other native modules retain their existing contracts pending separate review.
+
+<!-- axon-check: run -->
+```axon
+main {
+    caught = false
+    try { csv->parse("a\nb\n", "") } catch err {
+        if err.find("CsvError: csv->parse:") != 0 { raise err }
+        caught = true
+    }
+    if caught == false { raise "delimiter validation" }
+    if json->parse(json->stringify({"ok":true}, 2))["ok"] != true { raise "recovery" }
+}
+```
+
+See [native_data_arguments.axon](../examples/validation/native_data_arguments.axon) for
+full argument, file-preservation and parallel recovery acceptance.
 
 File paths are relative to the process working directory; this differs from import resolution.
 Document readers are native code in `document_io.cpp`, `office_reader.cpp`, `pdf_reader.cpp`. They are not a MuPDF integration and are not a promise to handle arbitrary
