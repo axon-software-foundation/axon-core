@@ -1,0 +1,37 @@
+name: Documentation problem
+description: Report an incorrect reference, unsupported example or missing explanation.
+title: '[Docs]: '
+labels:
+- documentation
+- status:needs-triage
+body:
+- type: markdown
+  attributes:
+    value: English and Spanish are welcome. Use synthetic examples and remove secrets/private data. For
+      security vulnerabilities, follow [SECURITY.md](https://github.com/axon-software-foundation/axon-core/blob/main/SECURITY.md).
+- type: textarea
+  id: location
+  attributes:
+    label: Page or source location
+    description: Link the exact documentation page and section.
+  validations:
+    required: true
+- type: textarea
+  id: problem
+  attributes:
+    label: What is incorrect or unclear?
+  validations:
+    required: true
+- type: textarea
+  id: version
+  attributes:
+    label: Version and reproduction
+    description: If a code example fails, include axon version, complete example, command and diagnostics.
+  validations:
+    required: false
+- type: textarea
+  id: proposal
+  attributes:
+    label: Suggested correction
+  validations:
+    required: false

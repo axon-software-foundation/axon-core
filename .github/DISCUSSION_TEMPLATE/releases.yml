@@ -1,0 +1,42 @@
+title: 'Axon '
+labels:
+- release
+body:
+- type: markdown
+  attributes:
+    value: Official project communication. Link verified source, documentation and assets; do not claim
+      planned capabilities as implemented.
+- type: textarea
+  id: identity
+  attributes:
+    label: Version and official release
+    description: Include the exact version/tag and the GitHub release URL.
+  validations:
+    required: true
+- type: textarea
+  id: changes
+  attributes:
+    label: Highlights
+    description: Describe only implemented and verified changes. Link the changelog.
+  validations:
+    required: true
+- type: textarea
+  id: downloads
+  attributes:
+    label: Downloads and checksums
+    description: Link actual assets and checksum files. Identify tested operating systems/architectures.
+  validations:
+    required: true
+- type: textarea
+  id: limitations
+  attributes:
+    label: Compatibility and known limitations
+  validations:
+    required: true
+- type: textarea
+  id: feedback
+  attributes:
+    label: How to report problems
+    description: Link the issue chooser and ask for version, OS, minimal reproduction and diagnostics.
+  validations:
+    required: true

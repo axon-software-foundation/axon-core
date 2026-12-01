@@ -1,22 +1,46 @@
-name: Feature proposal
-description: Explain the use case before proposing an implementation.
-title: "[Feature]: "
+name: Scoped feature request
+description: Track a concrete improvement; use Discussions for open-ended ideas or major design changes.
+title: '[Feature]: '
+labels:
+- enhancement
+- status:needs-triage
 body:
-  - type: textarea
-    id: problem
-    attributes:
-      label: Problem or use case
-      description: What are you trying to accomplish? Spanish and English are welcome.
-    validations:
-      required: true
-  - type: textarea
-    id: behavior
-    attributes:
-      label: Proposed behavior and example
-    validations:
-      required: true
-  - type: textarea
-    id: alternatives
-    attributes:
-      label: Alternatives and roadmap overlap
-      description: Link any related issue or roadmap item. A proposal is not an implementation commitment.
+- type: markdown
+  attributes:
+    value: English and Spanish are welcome. Use synthetic examples and remove secrets/private data. For
+      security vulnerabilities, follow [SECURITY.md](https://github.com/axon-software-foundation/axon-core/blob/main/SECURITY.md).
+- type: textarea
+  id: problem
+  attributes:
+    label: Problem and use case
+  validations:
+    required: true
+- type: textarea
+  id: proposal
+  attributes:
+    label: Proposed behavior and example
+    description: Show inputs/outputs, error behavior and compatibility considerations.
+  validations:
+    required: true
+- type: textarea
+  id: discussion
+  attributes:
+    label: Related discussion or RFC
+    description: Link prior design work if applicable. New syntax/architecture may need an RFC before
+      implementation.
+  validations:
+    required: false
+- type: textarea
+  id: acceptance
+  attributes:
+    label: Acceptance criteria
+    description: Describe how a contributor or reviewer can verify completion.
+  validations:
+    required: true
+- type: textarea
+  id: alternatives
+  attributes:
+    label: Alternatives and roadmap overlap
+    description: A proposal is not a delivery commitment.
+  validations:
+    required: false

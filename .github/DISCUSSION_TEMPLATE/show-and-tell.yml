@@ -1,0 +1,27 @@
+title: '[Showcase] '
+body:
+- type: markdown
+  attributes:
+    value: English and Spanish are welcome. Use synthetic examples and remove secrets/private data. For
+      security vulnerabilities, follow [SECURITY.md](https://github.com/axon-software-foundation/axon-core/blob/main/SECURITY.md).
+- type: textarea
+  id: project
+  attributes:
+    label: What did you build?
+  validations:
+    required: true
+- type: textarea
+  id: example
+  attributes:
+    label: Example and how to try it
+    description: Link public code or include a minimal example. Identify dependencies.
+  validations:
+    required: true
+- type: textarea
+  id: lessons
+  attributes:
+    label: What worked and what could improve?
+  validations:
+    required: false
+labels:
+- showcase

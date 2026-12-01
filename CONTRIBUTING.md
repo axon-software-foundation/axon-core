@@ -1,27 +1,39 @@
 # Contributing to Axon
 
 English is the canonical documentation language; reports in English or Spanish are welcome.
-Axon Core is in alpha. Read the [roadmap](docs/ROADMAP.md) and open a proposal before investing
-in new syntax, dependencies or architectural changes.
+Read the [community guide](docs/COMMUNITY.md), [roadmap](docs/ROADMAP.md) and [RFC process](rfcs/README.md)
+before investing in new syntax, dependencies or architectural changes. Questions and early ideas
+belong in Discussions; reproducible bugs and agreed implementation tasks belong in Issues.
 
 ## Build and validation
 
 Use CMake 3.20+, a C++17 compiler, Bash and Make/Ninja. Windows uses MSYS2 UCRT64 GCC with Ninja.
-Ollama, Python and Tesseract are not required for the automated baseline.
+Python 3.9+ is required for the complete automated suite. Ollama and Tesseract are optional external integrations.
+Unix builds require libcurl development files; TLS fixture tests require OpenSSL development files.
 From the source root in Windows Git Bash (adjust the compiler paths if needed):
 
 ```bash
-bash scripts/validate.sh Debug -G Ninja \
+export PATH="/c/msys64/ucrt64/bin:$PATH"
+export AXON_PYTHON="$(python -c 'import sys; print(sys.executable)' | tr -d '\r')"
+cmake -S . -B build-community -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
   -DCMAKE_C_COMPILER=C:/msys64/ucrt64/bin/gcc.exe \
   -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe \
-  -DAXON_WARNINGS_AS_ERRORS=ON
+  -DOPENSSL_ROOT_DIR=C:/msys64/ucrt64 \
+  -DPython3_EXECUTABLE="$AXON_PYTHON" -DAXON_WARNINGS_AS_ERRORS=ON
+cmake --build build-community --config Debug --parallel 4
+ctest --test-dir build-community -C Debug --output-on-failure
 ```
 
-On Linux or experimental macOS:
+On Linux (install the C++ toolchain, CMake/Ninja, libcurl/OpenSSL development files and Python first):
 
 ```bash
-bash scripts/validate.sh Debug -DAXON_WARNINGS_AS_ERRORS=ON
+cmake -S . -B build-community -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+  -DPython3_EXECUTABLE=/usr/bin/python3 -DAXON_WARNINGS_AS_ERRORS=ON
+cmake --build build-community --config Debug --parallel 4
+ctest --test-dir build-community -C Debug --output-on-failure
 ```
+
+For experimental macOS prerequisites and platform boundaries, see docs/CI.md.
 
 Repeat with Release for execution, synchronization or packaging changes. See
 [VALIDATION.md](docs/VALIDATION.md) for evidence and test boundaries. Model integration is a
@@ -61,3 +73,4 @@ A maintainer reviews contributions before merging. CI success is necessary but d
 all advertised features or platforms. Axon's code is MIT licensed; dependencies retain their own
 terms. Disclose any licensing restrictions in your contribution. Follow [SECURITY.md](SECURITY.md)
 and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
