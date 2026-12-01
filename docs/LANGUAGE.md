@@ -57,7 +57,25 @@ main {
 ```
 
 Arithmetic includes `+ - * / % **`; comparisons include `== != < > <= >=`.
-Logical operators are `&&`, `||` and `!`. Division by zero is a controlled error.
+Logical operators are `and`/`&&`, `or`/`||` and `not`/`!`. `and` and `or` evaluate
+left to right with short-circuiting: a falsey left operand skips the right side of `and`,
+and a truthy left operand skips the right side of `or`. Results remain `bool`, rather
+than returning either operand. Required operands still propagate errors and side effects;
+skipped operands perform no runtime work. Division by zero is a controlled error.
+
+Compatibility correction after beta.1: older builds eagerly evaluated both operands. Move any
+unconditional side effect into a separate statement instead of relying on that behavior.
+See [logical_short_circuit.axon](../examples/validation/logical_short_circuit.axon) for
+native SQL effects, error recovery and parallel branch acceptance.
+
+<!-- axon-check: run -->
+```axon
+main {
+    if (false and (1 / 0)) != false { raise "and guard" }
+    if (true || (1 / 0)) != true { raise "or guard" }
+    if typeof(7 and "context") != "bool" { raise "boolean result" }
+}
+```
 Use `if/else`, `for`, `while`, `match` and `try/catch` for control flow.
 An uncaught `raise` produces a CLI error instead of aborting the host process.
 

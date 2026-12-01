@@ -1745,7 +1745,13 @@ Value Interpreter::eval(AxonNode* node, EnvPtr env) {
 }
 
 Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
-    Value L = eval(node->as.binary_expr.left,  env);
+    Value L = eval(node->as.binary_expr.left, env);
+    // Keep logical results boolean, but evaluate the RHS only when required.
+    // This also prevents skipped function/module calls from producing side effects.
+    if (node->as.binary_expr.op == AXON_OP_AND)
+        return Value::from(truthy(L) && truthy(eval(node->as.binary_expr.right, env)));
+    if (node->as.binary_expr.op == AXON_OP_OR)
+        return Value::from(truthy(L) || truthy(eval(node->as.binary_expr.right, env)));
     Value R = eval(node->as.binary_expr.right, env);
 
     switch (node->as.binary_expr.op) {
@@ -1781,8 +1787,6 @@ Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
         case AXON_OP_GT:  return Value::from(L.n  > R.n);
         case AXON_OP_LTE: return Value::from(L.n <= R.n);
         case AXON_OP_GTE: return Value::from(L.n >= R.n);
-        case AXON_OP_AND: return Value::from(truthy(L) && truthy(R));
-        case AXON_OP_OR:  return Value::from(truthy(L) || truthy(R));
         default:          return Value::null();
     }
 }

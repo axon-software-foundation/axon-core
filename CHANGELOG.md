@@ -2,7 +2,14 @@
 
 ## [Unreleased]
 
-No changes recorded after the beta.1 preparation boundary.
+### Fixed
+
+- Logical `and`/`&&` and `or`/`||` now short-circuit in source order while preserving
+  boolean results. Skipped operands no longer raise errors or execute native side effects.
+  Required operands still execute exactly once and propagate errors. Code relying on eager
+  side effects must move them into separate statements.
+- Add interpreter regressions and a service-free CLI acceptance example for guards,
+  truthiness, native SQLite effects, recovery, nested expressions and parallel branches.
 
 ## [0.4.0-beta.1]
 

@@ -9,6 +9,7 @@ A syntax-only sweep of all 31 existing `.axon` files at baseline `7a1537f` passe
 
 | Files | Status and prerequisites |
 | --- | --- |
+| `validation/logical_short_circuit.axon` | Logical guards, boolean results, error recovery, real in-memory SQLite side effects and parallel branches; no external services |
 | `validation/functions.axon`, `main.axon`, `math.axon`, `nested/format.axon` | Service-free validation entry points/import helpers; functions and canonical imports |
 | `validation/tasks.axon`, `delays.axon`, `flows.axon` (in the parent directory) | Service-free runtime contracts and timing checks |
 | `validation/ollama_tasks.axon` | Live Ollama and llama3.2 required; generation confirmed manually on Windows, not in baseline CI |
