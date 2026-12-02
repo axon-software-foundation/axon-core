@@ -9,13 +9,24 @@ main {
     cfg  = file->read("tmp/data/test_io.json")       # Dict o List
     raw  = file->read("tmp/data/test_io.csv", true)    # forzar texto plano
 
+    i = 0
+    final = []
     for _x in rows {
         print(_x["age"] * 2)
+        if _x["age"] > 30 {
+            rows[i]["gender"] = "Male"
+        }
+        else {
+            rows[i]["gender"] = "Female"
+        }
+        final.append(rows[i])
+
+        i = i + 1
     }
     # Módulos explícitos
     rows = csv->parse(raw)              # con texto ya leído
     rows = csv->parse(raw, ",")         # delimitador personalizado
-    csv->write("./out.csv", rows)            # escribe List de Dicts
+    csv->write("./out.csv", final)            # escribe List de Dicts
 
 
     obj = json->parse(cfg)
