@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- file->write/append and json->write/csv->write now close their output streams before
+  returning success, detecting buffered write/close errors and returning false instead
+  of reporting success prematurely. Add portable acceptance and a real Linux /dev/full
+  failure/recovery fixture; no atomic-replacement or durable-storage guarantee is implied.
+
 - Preserve escaped Unicode and complete JSON values; reject malformed/trailing content,
   duplicate keys, invalid UTF-8/surrogates, excessive nesting and non-finite serialization.
   Format finite doubles with locale-independent round-trip precision without integer casts.

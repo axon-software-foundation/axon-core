@@ -9,6 +9,7 @@ A syntax-only sweep of all 31 existing `.axon` files at baseline `7a1537f` passe
 
 | Files | Status and prerequisites |
 | --- | --- |
+| `validation/file_write_status.axon` | Write/append status, buffered output, JSON/CSV readback, open errors and recovery; writable fresh cwd, no external services |
 | `validation/data_format_integrity.axon` | Unicode, malformed data, numeric precision, CSV schema/multiline fields, file preservation and parallel recovery; writable cwd, no external services |
 | `validation/native_data_arguments.axon` | CSV/JSON argument errors, defaults, file preservation and parallel recovery; writable cwd, no external services |
 | `validation/logical_short_circuit.axon` | Logical guards, boolean results, error recovery, real in-memory SQLite side effects and parallel branches; no external services |

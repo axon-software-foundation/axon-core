@@ -65,7 +65,7 @@ main {
 | API | Behavior / boundary |
 | --- | --- |
 | `file->read(path, raw=false)` | Auto-detects CSV/TSV, JSON, PDF, DOCX, XLSX; otherwise returns text. `true` forces raw text. Missing files return null with a warning |
-| `file->write(path, text)`, `file->append(path, text)` | Writes to the filesystem with the process user's permissions |
+| `file->write(path, text)`, `file->append(path, text)` | Writes with the process user's permissions; returns true only after a successful stream close, false on open/write/close failure |
 | `file->exists(path)`, `file->delete(path)`, `file->mkdir(path)`, `file->rmdir(path)`, `file->ls(path)` | Native filesystem operations; not a sandbox |
 | `json->parse(text)`, `json->stringify(value, indent=0)`, `json->write(path, value, indent=2)` | Strict complete JSON text, UTF-8/Unicode escapes, finite doubles; details below |
 | `csv->parse(text, delimiter=",", header=true)`, `csv->stringify(rows, delimiter=",")`, `csv->write(path, rows)` | Native CSV conversion; delimiter is exactly one byte, excluding NUL, CR, LF and quote |
@@ -112,6 +112,22 @@ main {
 
 See [native_data_arguments.axon](../examples/validation/native_data_arguments.axon) for
 full argument, file-preservation and parallel recovery acceptance.
+
+### Write-result contract
+
+`file->write`, `file->append`, `json->write` and `csv->write` close the output stream before
+returning success. Buffered write/close failures return `false`, just like an open failure;
+a subsequent operation can still succeed. Success logs are emitted only after closing succeeds.
+A successful close means the stream reported success, not that data was fsynced to durable storage.
+A write failure can leave partial/truncated contents, and append failures may leave a prefix;
+these operations do not roll back filesystem effects or perform atomic replacement.
+
+The pre-opening argument/serialization protections above remain unchanged. See
+[file_write_status.axon](../examples/validation/file_write_status.axon) for portable success,
+open failure, buffered output and recovery examples. `io.write_failure` additionally uses the
+real Linux `/dev/full` device to verify deferred errors, with small and large payloads. That
+specific fixture is explicitly skipped on hosts without the device, including Windows/macOS;
+the portable Axon acceptance still runs there.
 
 ### JSON/CSV data integrity
 

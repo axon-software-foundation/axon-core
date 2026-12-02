@@ -2698,6 +2698,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
             return Value::from(false);
         }
         f << content;
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "file->write: write/close failed for " + path);
+            return Value::from(false);
+        }
         log(AXON_LOG_INFO, "file->write: " + path
             + " (" + std::to_string(content.size()) + " bytes)");
         return Value::from(true);
@@ -2725,6 +2731,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
         std::ofstream f(path, std::ios::binary);
         if (!f) return Value::from(false);
         f << text;
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "csv->write: write/close failed for " + path);
+            return Value::from(false);
+        }
         log(AXON_LOG_INFO, "csv->write: " + path);
         return Value::from(true);
     }
@@ -2754,6 +2766,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
         std::ofstream f(path, std::ios::binary);
         if (!f) return Value::from(false);
         f << text << "\n";
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "json->write: write/close failed for " + path);
+            return Value::from(false);
+        }
         log(AXON_LOG_INFO, "json->write: " + path);
         return Value::from(true);
     }
@@ -2821,6 +2839,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
         std::ofstream f(path, std::ios::app);
         if (!f) return Value::from(false);
         f << content;
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "file->append: write/close failed for " + path);
+            return Value::from(false);
+        }
         return Value::from(true);
     }
 

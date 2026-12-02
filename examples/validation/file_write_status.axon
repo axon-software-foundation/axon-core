@@ -1,0 +1,49 @@
+# Portable file-operation acceptance. No external services/model needed.
+# Refuses preexisting files/directories; removes its resources after success.
+main {
+    text_path="axon-write-status.txt"
+    json_path="axon-write-status.json"
+    csv_path="axon-write-status.csv"
+    folder="axon-write-status-dir"
+    if file->exists(text_path) or file->exists(json_path) or file->exists(csv_path) {
+        raise "Test files already exist; use a fresh working directory"
+    }
+    if file->mkdir(folder) != true { raise "Cannot create fresh test directory" }
+
+    if file->write(text_path,"Axon") != true { raise "text write status" }
+    if file->read(text_path,true) != "Axon" { raise "text read after return" }
+    if file->append(text_path," ñ") != true { raise "append status" }
+    if file->read(text_path,true) != "Axon ñ" { raise "append content" }
+    print("PASS 01: successful text write and append close before return")
+
+    # Large enough to exercise buffered output as well as small writes.
+    payload="payload".repeat(8192)
+    if file->write(text_path,payload) != true { raise "buffered write status" }
+    if file->read(text_path,true) != payload { raise "buffered write content" }
+    if file->append(text_path,"END") != true { raise "buffered append status" }
+    if file->read(text_path,true) != payload+"END" { raise "buffered append content" }
+    print("PASS 02: buffered output and overwrite behavior")
+
+    record={"id":"000123","name":"ñ","value":1.2345678901234567}
+    if json->write(json_path,record) != true { raise "JSON write status" }
+    if file->read(json_path)["value"] - record["value"] != 0 { raise "JSON precision" }
+    if csv->write(csv_path,[record]) != true { raise "CSV write status" }
+    if file->read(csv_path)[0]["id"] != "000123" { raise "CSV string identifier" }
+    print("PASS 03: JSON/CSV results are readable immediately")
+
+    # A directory cannot be opened as an ordinary output file on supported hosts.
+    if file->write(folder,"bad") != false { raise "file open failure reported success" }
+    if file->append(folder,"bad") != false { raise "append open failure reported success" }
+    if json->write(folder,record) != false { raise "JSON open failure reported success" }
+    if csv->write(folder,[record]) != false { raise "CSV open failure reported success" }
+    print("PASS 04: filesystem open errors return false")
+
+    if file->write(text_path,"recovered") != true { raise "write recovery" }
+    if file->read(text_path,true) != "recovered" { raise "recovery content" }
+    if file->delete(text_path) != true { raise "text cleanup" }
+    if file->delete(json_path) != true { raise "JSON cleanup" }
+    if file->delete(csv_path) != true { raise "CSV cleanup" }
+    if file->rmdir(folder) != true { raise "directory cleanup" }
+    print("PASS 05: failure recovery and explicit cleanup")
+    print("PASS file write status acceptance")
+}

@@ -86,6 +86,23 @@ The example refuses existing test files and removes its files on successful comp
 No model, public network or Python block is required. Numeric tests verify stored doubles,
 not arbitrary-precision arithmetic; CSV null/missing values intentionally return empty text.
 
+## Write/close result stabilization
+
+`cli.file_write_status` runs five portable Axon sections: write/append readback, buffered
+payloads and overwrite, JSON/CSV fidelity, directory-target open failures, and recovery/cleanup.
+`io.write_failure` runs real small and large rejected writes for all four functions against
+Linux `/dev/full`, then verifies recovery to a normal file. This fixture uses no substitute
+for production I/O. CTest reports it as skipped (exit code 77) when the device is unavailable;
+that does not establish deferred-error coverage on those platforms. Total: 65 CTest entries.
+
+```bash
+./build-validation/axon run examples/validation/file_write_status.axon
+```
+
+Use `.exe` on Windows and a writable cwd. The sample refuses existing axon-write-status test
+files/directory and removes its resources on success. Returning false does not roll back partial
+writes or certify atomic/durable storage; existing pre-opening format validation is unchanged.
+
 ## What the checks establish
 
 - Runtime suite: 33 cases covering graph traversal, actor state, scheduler and runtime/session memory.

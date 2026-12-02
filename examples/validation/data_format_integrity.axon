@@ -18,7 +18,7 @@ main {
     nul=json->parse("\"\\u0000\"")
     binary="a" + nul + "b"
     if json->parse(json->stringify(binary)) != binary { raise "NUL roundtrip" }
-    print("PASS 01: Unicode, surrogate pairs and escaped controls 🚀")
+    print("PASS 01: Unicode, surrogate pairs and escaped controls")
 
     for text in ["", "{\"value\":1", "[1,]", "true trailing", "01", "1e", "{\"a\":1,\"a\":2}", "\"\\ud800\""] {
         expect_format_error("JsonError:", func() { json->parse(text) })
