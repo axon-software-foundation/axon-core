@@ -1,0 +1,108 @@
+# Real JSON/CSV/file operations, no external services or model required.
+func expect_format_error(prefix, action) {
+    caught=false
+    try { action() } catch err {
+        if err.find(prefix) != 0 { raise err }
+        caught=true
+    }
+    if caught == false { raise "Expected format error" }
+}
+func recovered_context() {
+    expect_format_error("JsonError:", func() { json->parse("[1,]") })
+    return csv->parse("value\n21\n")[0]["value"]
+}
+main {
+    unicode=json->parse("\"\\u00f1\\u6c34\\ud83d\\ude80\"")
+    if unicode != "ñ水🚀" { raise "Unicode was lost" }
+    if json->parse(json->stringify({"text":unicode}))["text"] != unicode { raise "Unicode roundtrip" }
+    nul=json->parse("\"\\u0000\"")
+    binary="a" + nul + "b"
+    if json->parse(json->stringify(binary)) != binary { raise "NUL roundtrip" }
+    print("PASS 01: Unicode, surrogate pairs and escaped controls")
+
+    for text in ["", "{\"value\":1", "[1,]", "true trailing", "01", "1e", "{\"a\":1,\"a\":2}", "\"\\ud800\""] {
+        expect_format_error("JsonError:", func() { json->parse(text) })
+    }
+    print("PASS 02: malformed JSON is rejected without partial results")
+
+    precise=1.2345678901234567
+    restored=json->parse(json->stringify(precise))
+    if restored - precise != 0 { raise "JSON numeric precision" }
+    huge=json->parse("1.7976931348623157e308")
+    if json->parse(json->stringify(huge)) - huge != 0 { raise "large finite double" }
+    # Some C++ libraries flag a valid nonzero subnormal as a range condition.
+    # Both native JSON parsing and CSV inference must retain these finite doubles.
+    for token in ["4.9406564584124654e-324", "-4.9406564584124654e-324", "1e-310", "-1e-310"] {
+        tiny=json->parse(token)
+        if tiny == 0 { raise "subnormal was replaced with zero" }
+        if json->parse(json->stringify(tiny)) - tiny != 0 { raise "subnormal JSON roundtrip" }
+        csv_tiny=csv->parse("value\n" + token + "\n")[0]["value"]
+        if typeof(csv_tiny) != "number" { raise "subnormal CSV inference" }
+        if csv_tiny - tiny != 0 { raise "subnormal CSV value" }
+    }
+    expect_format_error("JsonError:", func() { json->parse("1e-400") })
+    expect_format_error("JsonError:", func() { json->parse("1e400") })
+    expect_format_error("JsonError:", func() { json->stringify({"bad":0 % 0}) })
+    expect_format_error("JsonError:", func() { json->stringify(10 ** 1000) })
+    print("PASS 03: finite double precision and non-finite rejection")
+
+    lines=[{"name":"one\ntwo", "quote":"say \"hi\"", "id":"000123", "flag":"true", "n":precise}]
+    csv_text=csv->stringify(lines)
+    rows=csv->parse(csv_text)
+    if rows.length() != 1 { raise "multiline CSV split into multiple rows" }
+    if rows[0]["name"] != "one\ntwo" { raise "multiline content" }
+    if rows[0]["quote"] != "say \"hi\"" { raise "escaped quote" }
+    if typeof(rows[0]["id"]) != "string" { raise "text identifier type" }
+    if rows[0]["id"] != "000123" { raise "text identifier content" }
+    if typeof(rows[0]["flag"]) != "string" { raise "text bool type" }
+    if rows[0]["n"] - precise != 0 { raise "CSV numeric precision" }
+    print("PASS 04: multiline CSV, escaped quotes and scalar fidelity")
+
+    varying=[{"a":1}, {"a":2,"b":"keep"}]
+    union_rows=csv->parse(csv->stringify(varying))
+    if union_rows[1]["b"] != "keep" { raise "late column was discarded" }
+    if union_rows[0]["b"] != "" { raise "missing CSV cell must be empty text" }
+    headers=[{"a,b":"x\ny", "say\"hi":2}]
+    if csv->parse(csv->stringify(headers))[0]["a,b"] != "x\ny" { raise "header quoting" }
+    positional=csv->parse(csv->stringify([[true,false,"x;y",null]],";"),";",false)
+    if typeof(positional[0]["col0"]) != "bool" { raise "list-row bool type" }
+    if positional[0]["col2"] != "x;y" { raise "list-row quoting" }
+    if positional[0]["col3"] != "" { raise "CSV null convention" }
+    print("PASS 05: complete CSV schema, headers and list rows")
+
+    for text in ["a,a\n1,2", "a,b\n1", "a\n1,2", "a\n\"unclosed", "a\n\"x\"z"] {
+        expect_format_error("CsvError:", func() { csv->parse(text) })
+    }
+    expect_format_error("CsvError:", func() { csv->stringify([{"nested":[]}]) })
+    expect_format_error("CsvError:", func() { csv->stringify([[0 % 0]]) })
+    print("PASS 06: malformed or unsupported CSV fails explicitly")
+
+    json_path="axon-format-integrity.json"
+    csv_path="axon-format-integrity.csv"
+    if file->exists(json_path) or file->exists(csv_path) { raise "Test files exist; use another working directory" }
+    if file->write(json_path,"JSON SENTINEL") != true { raise "JSON sentinel creation" }
+    if file->write(csv_path,"CSV SENTINEL") != true { raise "CSV sentinel creation" }
+    expect_format_error("JsonError:", func() { json->write(json_path,{"bad":0 % 0}) })
+    expect_format_error("CsvError:", func() { csv->write(csv_path,[{"bad":[]}]) })
+    if file->read(json_path,true) != "JSON SENTINEL" { raise "JSON serialization error truncated file" }
+    if file->read(csv_path,true) != "CSV SENTINEL" { raise "CSV serialization error truncated file" }
+    print("PASS 07: serialization failure preserves existing files")
+
+    if file->write(json_path,"{\"a\":1") != true { raise "JSON fixture write" }
+    if file->write(csv_path,"a,a\n1,2") != true { raise "CSV fixture write" }
+    expect_format_error("JsonError:", func() { file->read(json_path) })
+    expect_format_error("CsvError:", func() { file->read(csv_path) })
+    if json->write(json_path,{"text":unicode,"n":precise}) != true { raise "JSON write" }
+    if csv->write(csv_path,lines) != true { raise "CSV write" }
+    if file->read(json_path)["n"] - precise != 0 { raise "JSON file numeric roundtrip" }
+    if file->read(csv_path)[0]["name"] != "one\ntwo" { raise "CSV file multiline roundtrip" }
+    if file->read(csv_path,true) != csv_text { raise "CSV file bytes differ from stringify" }
+    if file->delete(json_path) != true { raise "JSON cleanup" }
+    if file->delete(csv_path) != true { raise "CSV cleanup" }
+    print("PASS 08: catchable file parsing, valid roundtrip and cleanup")
+
+    parallel { left=recovered_context() right=recovered_context() }
+    if left+right != 42 { raise "parallel recovery" }
+    print("PASS 09: parallel format error recovery")
+    print("PASS data format integrity acceptance")
+}

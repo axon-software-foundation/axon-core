@@ -4,6 +4,21 @@
 
 ### Fixed
 
+- file->write/append and json->write/csv->write now close their output streams before
+  returning success, detecting buffered write/close errors and returning false instead
+  of reporting success prematurely. Add portable acceptance and a real Linux /dev/full
+  failure/recovery fixture; no atomic-replacement or durable-storage guarantee is implied.
+
+- Preserve escaped Unicode and complete JSON values; reject malformed/trailing content,
+  duplicate keys, invalid UTF-8/surrogates, excessive nesting and non-finite serialization.
+  Format finite doubles with locale-independent round-trip precision without integer casts.
+- Preserve multiline/escaped CSV fields and keys from later dictionary rows. Quote numeric-
+  or bool-looking strings, support bool list cells, reject ragged/ambiguous malformed records
+  and unsupported cells. CSV null/missing values remain empty text on readback.
+- Surface native file/format errors as catchable module errors and serialize before opening
+  CSV/JSON destinations. Write those formats in binary mode for stable Windows field bytes.
+  Malformed/partial input and previously lossy coercions require migration; see MODULES.md.
+
 - CSV/JSON module calls validate argument counts, primary input types and options, with
   catchable module-specific errors. Reject invalid CSV delimiters/header/row containers,
   invalid paths and non-finite/fractional/out-of-range JSON indentation (0–32).

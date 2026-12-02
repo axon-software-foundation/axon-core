@@ -77,6 +77,12 @@ void validate_delay(double seconds, const std::string& owner) {
         throw std::runtime_error(owner + ": delay must be finite and non-negative");
 }
 
+template<class Operation>
+auto data_operation(Operation operation) -> decltype(operation()) {
+    try { return operation(); }
+    catch (const std::runtime_error& error) { throw RaiseSignal{error.what()}; }
+}
+
 // Validate public CSV/JSON arguments before conversion or filesystem effects.
 void validate_data_call(const std::string& module, const std::string& function,
                         const std::vector<Value>& args) {
@@ -2238,7 +2244,7 @@ Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
             Value pv = eval(node->as.func_call.args.items[i], env);
             // Use JSON stringify for Dict/List so output is readable
             if (pv.kind == Value::Kind::Dict || pv.kind == Value::Kind::List)
-                (*_stdout) << json_stringify(pv, 0);
+                (*_stdout) << data_operation([&] { return json_stringify(pv, 0); });
             else
                 (*_stdout) << to_string(pv);
         }
@@ -2655,12 +2661,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
                               path.substr(path.size()-4) == ".tsv") ? '\t' : ',';
                 log(AXON_LOG_INFO, "file->read: " + path + " [CSV, "
                     + std::to_string(raw_text.size()) + " bytes]");
-                return csv_parse(raw_text, delim, true);
+                return data_operation([&] { return csv_parse(raw_text, delim, true); });
             }
             if (ft == FileType::JSON) {
                 log(AXON_LOG_INFO, "file->read: " + path + " [JSON, "
                     + std::to_string(raw_text.size()) + " bytes]");
-                return json_parse(raw_text);
+                return data_operation([&] { return json_parse(raw_text); });
             }
             if (ft == FileType::PDF) {
                 log(AXON_LOG_INFO, "file->read: " + path + " [PDF]");
@@ -2692,6 +2698,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
             return Value::from(false);
         }
         f << content;
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "file->write: write/close failed for " + path);
+            return Value::from(false);
+        }
         log(AXON_LOG_INFO, "file->write: " + path
             + " (" + std::to_string(content.size()) + " bytes)");
         return Value::from(true);
@@ -2701,7 +2713,7 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
     if (mod == "csv" && fn == "parse") {
         char delim = args.size() >= 2 ? args[1].s[0] : ',';
         bool header = args.size() >= 3 ? args[2].b : true;
-        Value r = csv_parse(to_string(args[0]), delim, header);
+        Value r = data_operation([&] { return csv_parse(args[0].s, delim, header); });
         log(AXON_LOG_INFO, "csv->parse: " + std::to_string(r.list.size()) + " rows");
         return r;
     }
@@ -2709,16 +2721,22 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
     // ── csv->stringify(data, delimiter=",") ──────────────────
     if (mod == "csv" && fn == "stringify") {
         char delim = args.size() >= 2 ? args[1].s[0] : ',';
-        return Value::from(csv_stringify(args[0], delim));
+        return Value::from(data_operation([&] { return csv_stringify(args[0], delim); }));
     }
 
     // ── csv->write(path, data) ────────────────────────────────
     if (mod == "csv" && fn == "write") {
         std::string path = to_string(args[0]);
-        std::string text = csv_stringify(args[1]);
-        std::ofstream f(path);
+        std::string text = data_operation([&] { return csv_stringify(args[1]); });
+        std::ofstream f(path, std::ios::binary);
         if (!f) return Value::from(false);
         f << text;
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "csv->write: write/close failed for " + path);
+            return Value::from(false);
+        }
         log(AXON_LOG_INFO, "csv->write: " + path);
         return Value::from(true);
     }
@@ -2730,24 +2748,30 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
             args[0].kind == Value::Kind::List)
             return args[0];
         // Parse from string
-        Value r = json_parse(to_string(args[0]));
+        Value r = data_operation([&] { return json_parse(args[0].s); });
         return r;
     }
 
     // ── json->stringify(value, indent=0) ──────────────────────
     if (mod == "json" && fn == "stringify") {
         int indent = args.size() >= 2 ? (int)args[1].n : 0;
-        return Value::from(json_stringify(args[0], indent));
+        return Value::from(data_operation([&] { return json_stringify(args[0], indent); }));
     }
 
     // ── json->write(path, value, indent=2) ────────────────────
     if (mod == "json" && fn == "write") {
         std::string path = to_string(args[0]);
         int indent = args.size() >= 3 ? (int)args[2].n : 2;
-        std::string text = json_stringify(args[1], indent);
-        std::ofstream f(path);
+        std::string text = data_operation([&] { return json_stringify(args[1], indent); });
+        std::ofstream f(path, std::ios::binary);
         if (!f) return Value::from(false);
         f << text << "\n";
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "json->write: write/close failed for " + path);
+            return Value::from(false);
+        }
         log(AXON_LOG_INFO, "json->write: " + path);
         return Value::from(true);
     }
@@ -2815,6 +2839,12 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
         std::ofstream f(path, std::ios::app);
         if (!f) return Value::from(false);
         f << content;
+        // close() flushes buffered output; report delayed write/close failures too.
+        f.close();
+        if (!f) {
+            log(AXON_LOG_WARN, "file->append: write/close failed for " + path);
+            return Value::from(false);
+        }
         return Value::from(true);
     }
 

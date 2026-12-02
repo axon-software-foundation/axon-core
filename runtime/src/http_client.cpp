@@ -309,7 +309,9 @@ AxonValue http_module_call(const std::string& name,const std::vector<AxonValue>&
                 for(const auto& item:value.dict) validate(item.second,depth+1);
             };
             validate(args[1],0);
-            body=json_stringify(args[1],0);JsonReader(body).parse();if(!opts.headers.count("content-type")) opts.headers["content-type"]="application/json";}
+            try { body=json_stringify(args[1],0); }
+            catch(const std::runtime_error& error) { fail(std::string("invalid JSON body: ")+error.what()); }
+            JsonReader(body).parse();if(!opts.headers.count("content-type")) opts.headers["content-type"]="application/json";}
     }
     auto response=request(args[0].s,method,body,std::move(opts),control);
     if(name!="json") return response;
