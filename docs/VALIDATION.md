@@ -69,13 +69,17 @@ complete CSV/JSON format conformance, atomic writes or all native-module contrac
 
 ## Data format integrity after native argument validation
 
-`documents.integrity` adds nine focused C++ groups covering JSON grammar, Unicode/surrogates,
+`documents.integrity` adds ten focused C++ groups covering JSON grammar, Unicode/surrogates,
 invalid UTF-8, depth, exact finite-double round trips (including extremes/subnormals), custom
 comma-decimal locale, multiline CSV, quoted scalar types, full dictionary schema and malformed
 CSV. `cli.data_format_integrity` runs nine sections of the real Axon acceptance program,
 including file preservation and parallel recovery. Two CLI negative cases assert exit status 1
 and format errors; an interpreter group checks catchability and the HTTP JSON-body error boundary.
-Together these add four CTest entries (63 total). MODULES.md also supplies an executable example.
+The numeric regression also covers the libc++ range-condition behavior for valid nonzero
+subnormal doubles: accept only a fully consumed finite subnormal result, retaining rejection
+of overflow, syntax errors and nonzero underflow-to-zero. Both JSON and CSV are checked in C++
+and the existing Axon acceptance program; no test is disabled to accommodate the platform.
+Together these add four CTest entries (63 at the format-only boundary). MODULES.md also supplies an executable example.
 
 ```bash
 ./build-validation/axon run examples/validation/data_format_integrity.axon

@@ -60,6 +60,23 @@ void numbers() {
     error([&]{json_stringify(Value::null(),33);},"JsonError:");
     require(json_stringify(dict({{"b",Value::from(2.0)},{"a",Value::from(1.0)}}))=="{\"a\":1,\"b\":2}");
 }
+void subnormal_numbers() {
+    const double smallest=std::numeric_limits<double>::denorm_min();
+    for(const double number:{smallest,-smallest,std::nextafter(smallest,1.0),
+            1e-310,-1e-310,std::nextafter(std::numeric_limits<double>::min(),0.0)}) {
+        const std::string encoded=json_stringify(Value::from(number));
+        const auto restored=json_parse(encoded);
+        if(restored.kind!=Value::Kind::Number || restored.n!=number)
+            throw std::runtime_error("subnormal JSON roundtrip: "+encoded);
+        const auto rows=csv_parse("value\n"+encoded+"\n");
+        const auto& cell=rows.list[0].dict.at("value");
+        if(cell.kind!=Value::Kind::Number || cell.n!=number)
+            throw std::runtime_error("subnormal CSV inference: "+encoded);
+    }
+    for(const std::string token:{"1e400","-1e400","1e-400","-1e-400","4.9e-324junk","4.9e-324e"})
+        error([&]{json_parse(token);},"JsonError:");
+    require(csv_parse("value\n4.9e-324junk\n").list[0].dict.at("value").kind==Value::Kind::String);
+}
 void depth() {
     json_parse(std::string(128,'[')+"0"+std::string(128,']'));
     error([]{json_parse(std::string(129,'[')+"0"+std::string(129,']'));},"JsonError:");
@@ -127,7 +144,7 @@ int main() {
     int failures=0;
     const std::vector<std::pair<std::string,std::function<void()>>> tests={
         {"Unicode and UTF-8",unicode},{"Malformed JSON",malformed_json},{"Finite numeric roundtrip",numbers},
-        {"JSON depth",depth},{"Multiline CSV",csv_multiline},{"CSV scalar types",csv_types},
+        {"Subnormal JSON/CSV",subnormal_numbers},{"JSON depth",depth},{"Multiline CSV",csv_multiline},{"CSV scalar types",csv_types},
         {"CSV complete schema",csv_schema},{"Malformed CSV",malformed_csv},{"Locale independence",locale_independence}};
     for(const auto& test:tests) {
         try {test.second();std::cout<<"PASS "<<test.first<<'\n';}

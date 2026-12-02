@@ -60,7 +60,11 @@ bool finite_number(const std::string& token, double& value) {
     std::istringstream input(token);
     input.imbue(std::locale::classic());
     input >> std::noskipws >> value;
-    if (input.fail() || !input.eof() || !std::isfinite(value)) return false;
+    if (input.bad() || !input.eof() || !std::isfinite(value)) return false;
+    // libc++ may set failbit for ERANGE while returning a valid nonzero subnormal.
+    // Accept only that case after complete consumption; overflow/syntax failures
+    // and underflow to zero must still be rejected.
+    if (input.fail() && std::fpclassify(value) != FP_SUBNORMAL) return false;
     if (value == 0) {
         const auto exponent = token.find_first_of("eE");
         const std::string mantissa = token.substr(0, exponent);

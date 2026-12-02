@@ -30,6 +30,17 @@ main {
     if restored - precise != 0 { raise "JSON numeric precision" }
     huge=json->parse("1.7976931348623157e308")
     if json->parse(json->stringify(huge)) - huge != 0 { raise "large finite double" }
+    # Some C++ libraries flag a valid nonzero subnormal as a range condition.
+    # Both native JSON parsing and CSV inference must retain these finite doubles.
+    for token in ["4.9406564584124654e-324", "-4.9406564584124654e-324", "1e-310", "-1e-310"] {
+        tiny=json->parse(token)
+        if tiny == 0 { raise "subnormal was replaced with zero" }
+        if json->parse(json->stringify(tiny)) - tiny != 0 { raise "subnormal JSON roundtrip" }
+        csv_tiny=csv->parse("value\n" + token + "\n")[0]["value"]
+        if typeof(csv_tiny) != "number" { raise "subnormal CSV inference" }
+        if csv_tiny - tiny != 0 { raise "subnormal CSV value" }
+    }
+    expect_format_error("JsonError:", func() { json->parse("1e-400") })
     expect_format_error("JsonError:", func() { json->parse("1e400") })
     expect_format_error("JsonError:", func() { json->stringify({"bad":0 % 0}) })
     expect_format_error("JsonError:", func() { json->stringify(10 ** 1000) })
