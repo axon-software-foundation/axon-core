@@ -784,6 +784,16 @@ void test_data_module_diagnostics() {
                  "JsonError: json->stringify: indent must be a finite integer from 0 through 32");
 }
 
+void test_data_format_error_recovery() {
+    for (const std::string expression : {"json->parse(\"[1,]\")", "json->parse(\"{\\\"a\\\":1\")",
+            "json->stringify([0 % 0])"})
+        expect_data_error(expression, "JsonError:");
+    for (const std::string expression : {"csv->parse(\"a,a\\n1,2\")",
+            "csv->parse(\"a,b\\n1\")", "csv->stringify([{\"a\":[]}])"})
+        expect_data_error(expression, "CsvError:");
+    expect_error("main { http->post(\"http://127.0.0.1:1\",{\"n\":0 % 0}) }", "HttpError:");
+}
+
 void test_data_module_valid_calls() {
     auto value = run(R"AXON(
         main {
@@ -1814,6 +1824,7 @@ int main() {
     TEST(json_argument_types_and_indent);
     TEST(data_module_paths_and_unknown_calls);
     TEST(data_module_diagnostics);
+    TEST(data_format_error_recovery);
     TEST(data_module_valid_calls);
     TEST(data_module_parallel_recovery);
     TEST(function_basic);

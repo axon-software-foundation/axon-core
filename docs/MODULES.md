@@ -67,7 +67,7 @@ main {
 | `file->read(path, raw=false)` | Auto-detects CSV/TSV, JSON, PDF, DOCX, XLSX; otherwise returns text. `true` forces raw text. Missing files return null with a warning |
 | `file->write(path, text)`, `file->append(path, text)` | Writes to the filesystem with the process user's permissions |
 | `file->exists(path)`, `file->delete(path)`, `file->mkdir(path)`, `file->rmdir(path)`, `file->ls(path)` | Native filesystem operations; not a sandbox |
-| `json->parse(text)`, `json->stringify(value, indent=0)`, `json->write(path, value, indent=2)` | Native JSON conversion; exhaustive malformed-input conformance is not established |
+| `json->parse(text)`, `json->stringify(value, indent=0)`, `json->write(path, value, indent=2)` | Strict complete JSON text, UTF-8/Unicode escapes, finite doubles; details below |
 | `csv->parse(text, delimiter=",", header=true)`, `csv->stringify(rows, delimiter=",")`, `csv->write(path, rows)` | Native CSV conversion; delimiter is exactly one byte, excluding NUL, CR, LF and quote |
 
 ### CSV/JSON argument contract
@@ -80,8 +80,7 @@ exactly 2 for CSV write, exactly 1 for JSON parse, and 2–3 for JSON write.
 - CSV parse requires string text, an optional single-byte delimiter and optional bool header.
   The default delimiter is comma; tab is valid. Empty text returns an empty list.
 - CSV stringify/write require a list whose rows are all dictionaries or all lists; an empty
-  list remains valid. Row container validation does not establish complete CSV conformance,
-  cell-type fidelity, multiline parsing or heterogeneous-column support.
+  list remains valid. CSV format and cell rules are defined below.
 - JSON parse accepts string text or an existing dictionary/list (legacy passthrough).
   Use the string `"null"` for JSON null; a missing argument or an Axon null input is an error.
 - JSON indentation must be a finite integer from 0 through 32; zero is compact. Defaults
@@ -95,9 +94,8 @@ exactly 2 for CSV write, exactly 1 for JSON parse, and 2–3 for JSON write.
 Compatibility correction after beta.1: these calls no longer silently coerce invalid inputs,
 ignore extra arguments, truncate multi-byte delimiters or return placeholder defaults when
 required arguments are missing. Pass correctly typed arguments and catch the module error.
-This validation scope does not change the permissive legacy JSON text parser; it is distinct
-from the strict HTTP response JSON parser and does not promise malformed-text conformance.
-Other native modules retain their existing contracts pending separate review.
+The subsequent format-integrity correction below also validates complete JSON text and CSV
+records. The HTTP response parser remains separate; other native modules retain their contracts.
 
 <!-- axon-check: run -->
 ```axon
@@ -114,6 +112,65 @@ main {
 
 See [native_data_arguments.axon](../examples/validation/native_data_arguments.axon) for
 full argument, file-preservation and parallel recovery acceptance.
+
+### JSON/CSV data integrity
+
+JSON text must contain exactly one complete value followed only by JSON whitespace. Incomplete
+objects/arrays, trailing content, malformed numbers/escapes, duplicate decoded object keys,
+invalid UTF-8 and unpaired surrogates raise `JsonError:`. Escaped Unicode, including surrogate
+pairs, is decoded to UTF-8. Parsing and serialization have a nesting limit of 128. JSON null,
+bools, strings, lists and dictionaries retain their existing types; dict/list parse passthrough
+is preserved. Bytes and non-finite numbers cannot be serialized as JSON.
+
+Numbers remain IEEE-754 doubles. Locale-independent serialization emits enough decimal digits
+to round-trip the stored double without an unsafe integer cast; this can change textual output
+and checksums. It does not provide arbitrary-precision decimal or integer arithmetic. Quote
+identifiers/integers needing exact precision beyond the double range. Overflow and nonzero
+underflow-to-zero JSON tokens are errors; representable subnormal values are accepted.
+
+CSV parses quoted records across line endings, preserves CR/LF inside quotes and handles doubled
+quotes. Duplicate header names, inconsistent row widths, unterminated quotes and content after
+a closing quote raise `CsvError:`. Physically empty lines are still skipped. Dictionary output
+uses the sorted union of all row keys, including keys first seen after row one; absent fields
+become empty fields. Header names and both dictionary/list cells are quoted when needed.
+
+CSV has no universal typed-value schema. Axon's explicit convention is:
+
+- Quoted fields are strings. Unquoted finite decimal tokens and true/false (also uppercase)
+  are inferred as numbers/bools. Other tokens, including out-of-range numbers, remain strings.
+- String cells that would be inferred as numbers/bools are quoted when written, preserving
+  identifiers such as `"000123"` and text such as `"true"`. This changes the previous behavior
+  that inferred numbers even inside quoted fields.
+- Cells support strings, finite numbers, bools and null. Null/missing fields serialize as empty
+  fields and parse back as empty strings; CSV does not preserve a distinct null type. Nested
+  containers/bytes and zero-column rows are errors rather than silently discarded data.
+
+`file->read` auto-detection surfaces these errors as catchable module errors; `raw=true` still
+returns uninterpreted bytes as text. JSON Lines is not implemented as a multi-record format.
+`json->write` / `csv->write` serialize before opening the destination, so serialization errors
+preserve existing contents. They write binary-mode bytes, avoiding Windows newline translation
+inside quoted fields. This is not an atomic/durable-write guarantee for subsequent I/O failures.
+
+Compatibility: callers relying on partial/malformed JSON, duplicate keys/headers, ragged CSV,
+quoted numeric inference or silently omitted cells must correct their inputs or explicitly read
+raw content. Well-formed calls and argument-validation rules remain. No global locale is changed.
+
+<!-- axon-check: run -->
+```axon
+main {
+    text = json->parse("\"\\u00f1\\ud83d\\ude80\"")
+    if text != "ñ🚀" { raise "Unicode" }
+    rows = [{"text":"one\ntwo", "id":"000123"}]
+    restored = csv->parse(csv->stringify(rows))
+    if restored.length() != 1 { raise "CSV records" }
+    if restored[0]["text"] != "one\ntwo" { raise "CSV multiline" }
+    if typeof(restored[0]["id"]) != "string" { raise "CSV identifier" }
+}
+```
+
+See [data_format_integrity.axon](../examples/validation/data_format_integrity.axon) for full
+format, file-preservation, read/write and parallel recovery acceptance. These are focused
+regressions, not exhaustive certification or streaming/large-file resource guarantees.
 
 File paths are relative to the process working directory; this differs from import resolution.
 Document readers are native code in `document_io.cpp`, `office_reader.cpp`, `pdf_reader.cpp`. They are not a MuPDF integration and are not a promise to handle arbitrary

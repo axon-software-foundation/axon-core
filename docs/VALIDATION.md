@@ -67,6 +67,25 @@ Use `.exe` on Windows and a writable directory. The example refuses to overwrite
 No external service, model or Python block is required. It tests argument validation, not
 complete CSV/JSON format conformance, atomic writes or all native-module contracts.
 
+## Data format integrity after native argument validation
+
+`documents.integrity` adds nine focused C++ groups covering JSON grammar, Unicode/surrogates,
+invalid UTF-8, depth, exact finite-double round trips (including extremes/subnormals), custom
+comma-decimal locale, multiline CSV, quoted scalar types, full dictionary schema and malformed
+CSV. `cli.data_format_integrity` runs nine sections of the real Axon acceptance program,
+including file preservation and parallel recovery. Two CLI negative cases assert exit status 1
+and format errors; an interpreter group checks catchability and the HTTP JSON-body error boundary.
+Together these add four CTest entries (63 total). MODULES.md also supplies an executable example.
+
+```bash
+./build-validation/axon run examples/validation/data_format_integrity.axon
+```
+
+Use `.exe` on Windows, a writable cwd and no preexisting axon-format-integrity.json/.csv.
+The example refuses existing test files and removes its files on successful completion.
+No model, public network or Python block is required. Numeric tests verify stored doubles,
+not arbitrary-precision arithmetic; CSV null/missing values intentionally return empty text.
+
 ## What the checks establish
 
 - Runtime suite: 33 cases covering graph traversal, actor state, scheduler and runtime/session memory.

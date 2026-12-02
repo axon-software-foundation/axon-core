@@ -213,11 +213,15 @@ if(BUILD_TESTING)
     set_tests_properties(provider.transport PROPERTIES TIMEOUT 15)
     add_test(NAME runtime COMMAND axon_test_runtime)
     add_test(NAME interpreter COMMAND axon_test_interp)
+    add_executable(axon_test_documents tests/test_documents.cpp runtime/src/document_io.cpp)
+    target_link_libraries(axon_test_documents PRIVATE axon_core)
+    add_test(NAME documents.integrity COMMAND axon_test_documents)
+    set_tests_properties(documents.integrity PROPERTIES TIMEOUT 15)
     add_executable(axon_test_exit tests/test_exit.cpp)
     foreach(case_name suites missing_suite failing_suite smoke flows
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
-            uncaught_raise function_raise caught_raise division_zero logical_short_circuit native_data_arguments csv_argument_error json_argument_error
+            uncaught_raise function_raise caught_raise division_zero logical_short_circuit native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error
             task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended flow_database)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}
