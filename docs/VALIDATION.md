@@ -273,3 +273,27 @@ native suites/examples, external Python and the integrated HTTP/SQLite/Python/sh
 the extracted executable from a directory with spaces. This local package records a preparation
 checkout, not an official beta tag; do not upload it as a final release artifact. Final beta assets
 must be generated/accepted from the reviewed beta tag with their own hashes and source identity.
+
+
+## SQLite lifecycle and statement-guard stabilization
+
+This block adds `cli.sqlite_lifecycle` (66 CTest entries total) and expands `sql.native`
+from 12 to 18 focused groups. New regressions demonstrate that duplicate connection names and
+registry overflow are rejected before opening/creating their target files. Concurrent requests
+for one name create exactly one database, and failed opens release pending reservations.
+
+The single-statement guard no longer prepares rejected trailing SQL. Tests cover a trailing
+`PRAGMA foreign_keys=OFF`, a prepare-time PRAGMA as the first statement of a rejected batch,
+valid PRAGMA changes, comment/semicolon tails and trigger bodies with internal semicolons.
+Constraint enforcement and data remain intact after the rejected calls.
+
+`examples/validation/sqlite_lifecycle.axon` has nine executable groups: rejected/failed opens,
+statement-count guard, savepoints/constraint recovery, persistence/close rollback/stale handles,
+branch transaction ownership, unfinished-branch rollback, shared writes/independent workers,
+file-lock timeout/recovery, and limits/raw SQL/cleanup. It requires only native SQLite and a
+writable current directory; successful execution deletes its unique database files. Host
+cancellation remains covered by the existing native test, rather than simulated inside Axon.
+
+The newly added duplicate-file and trailing-PRAGMA regressions fail against the unmodified
+baseline. Local results and OS/compiler boundaries for this delivery are recorded in its PR body;
+passing a local run does not establish Windows/macOS or future-commit acceptance.

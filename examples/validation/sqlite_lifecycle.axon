@@ -1,0 +1,147 @@
+# Native SQLite lifecycle acceptance. No Python, server or SQLite CLI required.
+# Run from any writable working directory; successful runs remove their files.
+flow Lifecycle {
+    debug=false
+    timeout=30
+    database={"primary":{"driver":"sqlite","database":":memory:","name":"lifecycle"}}
+}
+func assert_ok(ok,message) { if ok != true { raise message } }
+func row_count(db) { return sql->query(db,"SELECT count(*) AS total FROM entries")[0]["total"] }
+func forbidden_branch(db) {
+    rejected=false
+    try { sql->query(db,"SELECT count(*) AS total FROM entries") }
+    catch err { rejected=err.find("owned by another parallel branch")>=0 }
+    return rejected
+}
+func unfinished_branch(db) {
+    sql->begin(db)
+    sql->execute(db,"INSERT INTO entries VALUES(99)")
+    return row_count(db)
+}
+func append_batch(db,value) {
+    for item in [1,2,3,4,5] { sql->execute(db,"INSERT INTO entries VALUES(?)",[value]) }
+    return true
+}
+func independent_worker(value) {
+    db=sql->connect({})
+    sql->execute(db,"CREATE TABLE entries(value)")
+    sql->begin(db)
+    sql->execute(db,"INSERT INTO entries VALUES(?)",[value])
+    sql->commit(db)
+    result=sql->query(db,"SELECT sum(value) AS total FROM entries")[0]["total"]
+    assert_ok(sql->close(db),"Worker close failed")
+    return result
+}
+main {
+    db=sql->connect(Lifecycle.database["primary"])
+    token=sql->query(db,"SELECT lower(hex(randomblob(16))) AS token")[0]["token"]
+    path="axon lifecycle " + token + ".sqlite"
+    rejected_path="axon rejected " + token + ".sqlite"
+
+    rejected=false
+    try { sql->connect({"database":rejected_path,"name":"lifecycle"}) }
+    catch err { rejected=err.find("already in use")>=0 }
+    assert_ok(rejected && file->exists(rejected_path)==false,"Rejected connection created a file")
+    sql->close(db)
+    failed=false
+    try { sql->connect({"database":"axon-missing-"+token+"/never.sqlite","name":"lifecycle"}) }
+    catch err { failed=err.find("cannot open database")>=0 }
+    assert_ok(failed,"Missing-directory open unexpectedly succeeded")
+    db=sql->connect({"database":path,"name":"lifecycle"})
+    print("PASS 01: duplicate name rejection and failed-open reservation recovery")
+
+    sql->script(db,"CREATE TABLE entries(value INTEGER UNIQUE); CREATE TABLE parent(id PRIMARY KEY); CREATE TABLE child(parent REFERENCES parent(id)); INSERT INTO parent VALUES(1);")
+    for code in ["DELETE FROM parent; PRAGMA foreign_keys=OFF", "/* leading */ PRAGMA foreign_keys=OFF; SELECT 1"] {
+        rejected=false
+        try { sql->execute(db,code) }
+        catch err { rejected=err.find("one statement")>=0 }
+        assert_ok(rejected,"Multiple statements accepted")
+    }
+    assert_ok(sql->query(db,"PRAGMA foreign_keys")[0]["foreign_keys"]==1,"Rejected SQL disabled foreign keys")
+    assert_ok(sql->query(db,"SELECT id FROM parent").size()==1,"Rejected SQL deleted data")
+    rejected=false
+    try { sql->execute(db,"INSERT INTO child VALUES(99)") }
+    catch err { rejected=err.find("FOREIGN KEY")>=0 }
+    assert_ok(rejected,"Foreign key enforcement was lost")
+    assert_ok(sql->query(db,"SELECT ';' AS value; ; -- line\n /* block */ ;")[0]["value"]==";","Valid SQL tail rejected")
+    sql->execute(db,"PRAGMA foreign_keys=OFF")
+    assert_ok(sql->query(db,"PRAGMA foreign_keys")[0]["foreign_keys"]==0,"Valid PRAGMA suppressed")
+    sql->execute(db,"PRAGMA foreign_keys=ON")
+    print("PASS 02: single-statement guard preserves settings and accepts valid PRAGMAs")
+
+    sql->begin(db)
+    sql->execute(db,"INSERT INTO entries VALUES(1)")
+    sql->execute(db,"SAVEPOINT stage")
+    sql->execute(db,"INSERT INTO entries VALUES(2)")
+    rejected=false
+    try { sql->execute(db,"INSERT INTO entries VALUES(1)") }
+    catch err { rejected=err.find("UNIQUE")>=0 }
+    assert_ok(rejected,"Duplicate value accepted")
+    sql->script(db,"ROLLBACK TO stage; RELEASE stage;")
+    sql->commit(db)
+    assert_ok(row_count(db)==1,"Savepoint discarded committed work or retained temporary work")
+    print("PASS 03: savepoints, constraint failure and commit recovery")
+
+    sql->begin(db)
+    sql->execute(db,"INSERT INTO entries VALUES(3)")
+    old=db
+    assert_ok(sql->close(db),"Close failed")
+    db=sql->connect({"database":path,"name":"lifecycle","create":false})
+    assert_ok(row_count(db)==1,"Close committed an unfinished transaction")
+    assert_ok(sql->is_open(old)==false && sql->close(old)==false,"Old handle aliases new connection")
+    assert_ok(sql->connection("lifecycle")["__axon_sql_connection__"]==db["__axon_sql_connection__"],"Name lookup did not select reopened connection")
+    print("PASS 04: close rolls back, persistence and stale-handle isolation")
+
+    sql->begin(db)
+    parallel {
+        denied=forbidden_branch(db)
+        independent=independent_worker(42)
+    }
+    assert_ok(denied && independent==42,"Transaction isolation blocked unrelated work or admitted a sibling")
+    sql->rollback(db)
+    print("PASS 05: branch ownership and independent transactions")
+
+    sql->execute(db,"DELETE FROM entries")
+    parallel { pending_count=unfinished_branch(db) }
+    assert_ok(pending_count==1 && row_count(db)==0,"Branch destruction did not roll back pending work")
+    print("PASS 06: unfinished parallel-branch transaction cleanup")
+
+    # Repeated values are deliberate; this independent table has no UNIQUE constraint.
+    shared=sql->connect({})
+    sql->execute(shared,"CREATE TABLE entries(value)")
+    parallel {
+        left=append_batch(shared,10)
+        right=append_batch(shared,20)
+        separate=independent_worker(7)
+    }
+    totals=sql->query(shared,"SELECT count(*) AS count,sum(value) AS total FROM entries")[0]
+    assert_ok(left && right && separate==7 && totals["count"]==10 && totals["total"]==150,"Parallel writes lost data")
+    sql->close(shared)
+    print("PASS 07: serialized shared writes and independent worker cleanup")
+
+    other=sql->connect({"database":path,"busy_timeout":1})
+    sql->begin(db)
+    sql->execute(db,"INSERT INTO entries VALUES(5)")
+    rejected=false
+    try { sql->execute(other,"INSERT INTO entries VALUES(6)",[],{"timeout":0.03}) }
+    catch err { rejected=err.find("TimeoutError:")>=0 }
+    assert_ok(rejected,"File lock ignored the request deadline")
+    sql->rollback(db)
+    sql->execute(other,"INSERT INTO entries VALUES(6)")
+    assert_ok(row_count(other)==1,"Connection did not recover after lock timeout")
+    sql->close(other)
+    print("PASS 08: file-lock timeout, rollback and subsequent write recovery")
+
+    rejected=false
+    try { sql->query(db,"SELECT value FROM entries UNION ALL SELECT 7",[],{"max_rows":1}) }
+    catch err { rejected=err.find("row limit")>=0 }
+    assert_ok(rejected && row_count(db)==1,"Result limit damaged connection or stored data")
+    sql->use(db)
+    sql { SELECT count(*) AS total FROM entries; }
+    assert_ok(__result__[0]["total"]==1,"Raw SQL selected the wrong connection")
+    assert_ok(sql->close(db) && sql->is_open(db)==false,"Final close failed")
+    assert_ok(file->delete(path),"SQLite file cleanup failed")
+    assert_ok(file->exists(path)==false && file->exists(rejected_path)==false,"Unexpected database files remain")
+    print("PASS 09: limits, raw SQL selection and explicit resource cleanup")
+    print("PASS SQLite lifecycle acceptance")
+}

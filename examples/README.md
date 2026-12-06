@@ -38,6 +38,10 @@ Parallel validation: `validation/parallel.axon` runs without providers;
 `validation/http.axon` is manual HTTPS acceptance against the public repository API; it requires
 Internet access. Automated HTTP/TLS fixtures use loopback and are included in CTest.
 
+- `validation/sqlite_lifecycle.axon`: nine native SQLite lifecycle groups, including rejected
+  opens without file creation, PRAGMA guard recovery, savepoints, close/branch rollback,
+  shared writes, independent transactions, lock timeouts and cleanup. No external service;
+  requires a writable working directory and removes its unique files on success.
 - `validation/sqlite.axon`: native SQLite connection configuration, bound parameters, transactions,
   named lookup, functions, parallel reads and raw SQL. Requires no external database/Python/LLM.
 

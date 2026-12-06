@@ -127,6 +127,24 @@ void bind(sqlite3_stmt* statement,const Value& params) {
     }
     if(params.kind==Value::Kind::Dict&&used.size()!=params.dict.size()) fail("unused named parameter");
 }
+// Inspect only trivia after the first prepared statement. Preparing an extra
+// statement is not a safe validation step: some PRAGMAs run during prepare.
+bool trailing_trivia(const char* cursor,const char* end) {
+    while(cursor<end) {
+        const char c=*cursor;
+        if(c==' '||c=='\t'||c=='\n'||c=='\r'||c=='\f'||c==';') {++cursor;continue;}
+        if(end-cursor>=2&&cursor[0]=='-'&&cursor[1]=='-') {
+            cursor+=2;while(cursor<end&&*cursor!='\n') ++cursor;
+        } else if(end-cursor>=2&&cursor[0]=='/'&&cursor[1]=='*') {
+            cursor+=2;
+            while(end-cursor>=2&&!(cursor[0]=='*'&&cursor[1]=='/')) ++cursor;
+            // SQLite treats an unterminated final block comment as trivia.
+            if(end-cursor<2) return true;
+            cursor+=2;
+        } else return false;
+    }
+    return true;
+}
 Value cell(sqlite3_stmt* statement,int i,size_t& bytes,size_t max) {
     Value value;
     auto consume=[&](size_t count) {
@@ -192,6 +210,36 @@ struct SqlRuntime::Impl {
     std::mutex mutex;
     std::map<std::string,std::shared_ptr<Connection>> connections;
     std::map<std::string,std::string> names;
+    size_t opening_count=0;
+    std::set<std::string> pending_names;
+    // Reserve registry capacity/name before touching the filesystem. Opening
+    // stays outside the registry lock so unrelated connections can progress.
+    struct Opening {
+        Impl& registry;
+        std::string name;
+        bool active=true;
+        Opening(Impl& value,const std::string& label):registry(value),name(label) {
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            if(!name.empty()&&(registry.names.count(name)||registry.pending_names.count(name)))
+                fail("connection name already in use");
+            if(registry.connections.size()+registry.opening_count>=1024)
+                fail("connection registry limit exceeded");
+            if(!name.empty()) registry.pending_names.insert(name);
+            ++registry.opening_count;
+        }
+        void complete_locked() noexcept {
+            if(!name.empty()) registry.pending_names.erase(name);
+            --registry.opening_count;active=false;
+        }
+        ~Opening() {
+            if(active) {
+                std::lock_guard<std::mutex> lock(registry.mutex);
+                complete_locked();
+            }
+        }
+        Opening(const Opening&)=delete;
+        Opening& operator=(const Opening&)=delete;
+    };
     uint64_t next=0;
     const std::string prefix=std::to_string(reinterpret_cast<uintptr_t>(this))+":"+
         std::to_string(ExecutionControl::Clock::now().time_since_epoch().count())+":";
@@ -238,6 +286,7 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         const Config cfg=configuration(args[0]);
         const auto& database=cfg.database;const auto& label=cfg.label;
         const bool readonly=cfg.readonly,create=cfg.create,foreign_keys=cfg.foreign_keys;
+        Impl::Opening opening(*impl,label);
         auto conn=std::make_shared<Connection>();conn->busy_timeout=cfg.busy_timeout;
         const int flags=SQLITE_OPEN_FULLMUTEX|(readonly?SQLITE_OPEN_READONLY:(SQLITE_OPEN_READWRITE|(create?SQLITE_OPEN_CREATE:0)));
         const int rc=sqlite3_open_v2(database.c_str(),&conn->db,flags,nullptr);
@@ -249,11 +298,13 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         if(sqlite3_exec(conn->db,foreign_keys?"PRAGMA foreign_keys=ON":"PRAGMA foreign_keys=OFF",nullptr,nullptr,nullptr)!=SQLITE_OK) fail("cannot configure foreign keys");
         conn->name=label;parent.check();
         std::lock_guard<std::mutex> lock(impl->mutex);
-        if(!label.empty()&&impl->names.count(label)) fail("connection name already in use");
-        if(impl->connections.size()>=1024) fail("connection registry limit exceeded");
         const std::string token=impl->prefix+std::to_string(++impl->next);
-        impl->connections[token]=conn;if(!label.empty()) impl->names[label]=token;
-        return impl->handle(token,label);
+        Value handle=impl->handle(token,label);
+        impl->connections[token]=conn;
+        try {if(!label.empty()) impl->names.emplace(label,token);}
+        catch(...) {impl->connections.erase(token);throw;}
+        opening.complete_locked();
+        return handle;
     }
     if(name=="connection") {
         if(args.size()!=1) fail("connection requires a name");
@@ -298,7 +349,26 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         sqlite3_progress_handler(conn->db,1000,&Operation::progress,&op);
         sqlite3_busy_handler(conn->db,&Operation::busy,&op);
         sqlite3_stmt* raw=nullptr;const char* next=nullptr;
-        const int rc=sqlite3_prepare_v3(conn->db,tail,static_cast<int>(end-tail),0,&raw,&next);
+        const char* start=tail;
+        bool deferred_pragma=false;
+        int rc;
+        {
+            // Some PRAGMAs act during prepare, before sqlite3_step. Defer them
+            // until the single-statement guard has accepted the complete input.
+            struct AuthorizerReset {
+                sqlite3* db;
+                ~AuthorizerReset() {if(db) sqlite3_set_authorizer(db,nullptr,nullptr);}
+            } authorizer{script?nullptr:conn->db};
+            if(!script) {
+                rc=sqlite3_set_authorizer(conn->db,
+                    [](void* state,int action,const char*,const char*,const char*,const char*) noexcept {
+                        if(action==SQLITE_PRAGMA) {*static_cast<bool*>(state)=true;return SQLITE_IGNORE;}
+                        return SQLITE_OK;
+                    },&deferred_pragma);
+                if(rc!=SQLITE_OK) fail("cannot validate SQL statement");
+            }
+            rc=sqlite3_prepare_v3(conn->db,start,static_cast<int>(end-start),0,&raw,&next);
+        }
         std::unique_ptr<sqlite3_stmt,decltype(&sqlite3_finalize)> stmt(raw,sqlite3_finalize);
         if(op.interrupted) std::rethrow_exception(op.interrupted);
         if(rc!=SQLITE_OK) fail(sqlite3_errmsg(conn->db));
@@ -306,15 +376,15 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         tail=next;
         if(!stmt) continue;
         if(!script) {
-            // Reject additional statements before the first statement can have side effects.
-            const char* rest=tail;
-            while(rest<end) {
-                sqlite3_stmt* extra=nullptr;const char* after=nullptr;
-                const int extra_rc=sqlite3_prepare_v3(conn->db,rest,static_cast<int>(end-rest),0,&extra,&after);
-                std::unique_ptr<sqlite3_stmt,decltype(&sqlite3_finalize)> unused(extra,sqlite3_finalize);
-                if(extra_rc!=SQLITE_OK||extra) fail("query/execute accepts one statement; use script for multiple statements");
-                if(!after||after<=rest) break;
-                rest=after;
+            if(!trailing_trivia(tail,end))
+                fail("query/execute accepts one statement; use script for multiple statements");
+            if(deferred_pragma) {
+                stmt.reset();raw=nullptr;
+                rc=sqlite3_prepare_v3(conn->db,start,static_cast<int>(end-start),0,&raw,&next);
+                stmt.reset(raw);
+                if(op.interrupted) std::rethrow_exception(op.interrupted);
+                if(rc!=SQLITE_OK) fail(sqlite3_errmsg(conn->db));
+                if(!stmt) fail("SQL contains no statement");
             }
         }
         results.list.push_back(statement(*conn,stmt.get(),script?list():parameters,op,bound,bytes,rows));

@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- Reserve SQLite connection names and registry capacity before opening database files;
+  release reservations after failed opens. Reject multi-statement query/execute calls
+  without preparing trailing SQL or applying prepare-time PRAGMAs. Add lifecycle,
+  concurrent-open, savepoint and rollback regressions plus executable Axon acceptance.
+
 - file->write/append and json->write/csv->write now close their output streams before
   returning success, detecting buffered write/close errors and returning false instead
   of reporting success prematurely. Add portable acceptance and a real Linux /dev/full

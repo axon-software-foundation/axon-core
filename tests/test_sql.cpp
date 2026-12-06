@@ -139,6 +139,96 @@ int main(){
         error([&]{SqlRuntime::validate_config(obj(),true);},"requires explicit driver and database");
         require(rt.call("validate",{obj()},nullptr,1).b,"direct connection defaults changed");
     });
+    test("duplicate names are rejected before filesystem access",[]{
+        const auto path=std::filesystem::temp_directory_path()/("axon-sql-name-"+std::to_string(axon::ExecutionControl::Clock::now().time_since_epoch().count()));
+        require(std::filesystem::create_directory(path),"create test directory");
+        struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code ec;std::filesystem::remove_all(path,ec);}} cleanup{path};
+        SqlRuntime rt;auto cfg=obj();cfg.dict["name"]=s("reserved");
+        auto db=rt.call("connect",{cfg},nullptr,1);
+        cfg.dict["database"]=s((path/"must-not-exist.db").string());
+        error([&]{rt.call("connect",{cfg},nullptr,2);},"already in use");
+        require(!std::filesystem::exists(path/"must-not-exist.db"),"rejected duplicate created a database file");
+        rt.call("close",{db},nullptr,1);
+        cfg.dict["database"]=s((path/"missing"/"cannot-open.db").string());
+        error([&]{rt.call("connect",{cfg},nullptr,1);},"cannot open database");
+        cfg.dict["database"]=s(":memory:");
+        auto reused=rt.call("connect",{cfg},nullptr,2);
+        require(rt.call("is_open",{reused},nullptr,2).b,"failed open leaked name reservation");
+    });
+    test("rejected trailing PRAGMA cannot change connection settings",[]{
+        SqlRuntime rt;auto db=rt.call("connect",{obj()},nullptr,1);
+        rt.call("script",{db,s("CREATE TABLE parent(id PRIMARY KEY); CREATE TABLE child(id REFERENCES parent(id)); INSERT INTO parent VALUES(1);")},nullptr,1);
+        error([&]{rt.call("execute",{db,s("DELETE FROM parent; PRAGMA foreign_keys=OFF")},nullptr,1);},"one statement");
+        error([&]{rt.call("execute",{db,s("/* leading */ PRAGMA foreign_keys=OFF; SELECT 1")},nullptr,1);},"one statement");
+        require(rt.call("query",{db,s("PRAGMA foreign_keys")},nullptr,1).list[0].dict.at("foreign_keys").n==1,"rejected tail disabled foreign keys");
+        require(rt.call("query",{db,s("SELECT * FROM parent")},nullptr,1).list.size()==1,"rejected call deleted rows");
+        error([&]{rt.call("execute",{db,s("INSERT INTO child VALUES(99)")},nullptr,1);},"FOREIGN KEY");
+        require(rt.call("query",{db,s("SELECT ';' AS value; ; -- tail\n /* block */ ;")},nullptr,1).list[0].dict.at("value").s==";","valid SQL trivia rejected");
+        require(rt.call("query",{db,s("SELECT 42 AS value; /* unterminated comment")},nullptr,1).list[0].dict.at("value").n==42,"SQLite-compatible final comment rejected");
+    });
+    test("concurrent duplicate opens create only the winning file",[]{
+        const auto path=std::filesystem::temp_directory_path()/("axon-sql-race-"+std::to_string(axon::ExecutionControl::Clock::now().time_since_epoch().count()));
+        require(std::filesystem::create_directory(path),"create test directory");
+        struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code ec;std::filesystem::remove_all(path,ec);}} cleanup{path};
+        SqlRuntime rt;std::atomic<bool> go{false};std::atomic<int> ready{0},opened{0},rejected{0};
+        std::exception_ptr failures[4];std::vector<std::thread> threads;
+        for(int k=0;k<4;++k) threads.emplace_back([&,k]{
+            try {
+                auto cfg=obj();cfg.dict["name"]=s("race");cfg.dict["database"]=s((path/(std::to_string(k)+".db")).string());
+                ++ready;while(!go.load()) std::this_thread::yield();
+                try {rt.call("connect",{cfg},nullptr,static_cast<uintptr_t>(k+1));++opened;}
+                catch(const std::exception& e) {require(std::string(e.what()).find("already in use")!=std::string::npos,e.what());++rejected;}
+            } catch(...) {failures[k]=std::current_exception();}
+        });
+        while(ready.load()!=4) std::this_thread::yield();
+        go=true;
+        for(auto& thread:threads) thread.join();
+        for(auto& failure:failures) if(failure) std::rethrow_exception(failure);
+        require(opened==1&&rejected==3,"name reservation was not unique");
+        int files=0;for(int k=0;k<4;++k) if(std::filesystem::exists(path/(std::to_string(k)+".db"))) ++files;
+        require(files==1,"losing opens created database files");
+        rt.call("close",{rt.call("connection",{s("race")},nullptr,1)},nullptr,1);
+    });
+    test("registry capacity is checked before opening a database",[]{
+        const auto path=std::filesystem::temp_directory_path()/("axon-sql-capacity-"+std::to_string(axon::ExecutionControl::Clock::now().time_since_epoch().count()));
+        require(std::filesystem::create_directory(path),"create test directory");
+        struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code ec;std::filesystem::remove_all(path,ec);}} cleanup{path};
+        SqlRuntime rt;std::vector<AxonValue> handles;
+        for(int i=0;i<1024;++i) handles.push_back(rt.call("connect",{obj()},nullptr,1));
+        auto cfg=obj();cfg.dict["database"]=s((path/"overflow.db").string());
+        error([&]{rt.call("connect",{cfg},nullptr,1);},"registry limit");
+        require(!std::filesystem::exists(path/"overflow.db"),"registry overflow created a database");
+        rt.call("close",{handles.back()},nullptr,1);
+        auto recovered=rt.call("connect",{obj()},nullptr,1);
+        require(rt.call("is_open",{recovered},nullptr,1).b,"released capacity could not be reused");
+    });
+    test("valid PRAGMAs and trigger bodies retain SQLite semantics",[]{
+        SqlRuntime rt;auto db=rt.call("connect",{obj()},nullptr,1);
+        rt.call("execute",{db,s("PRAGMA foreign_keys=OFF; -- valid tail")},nullptr,1);
+        require(rt.call("query",{db,s("PRAGMA foreign_keys")},nullptr,1).list[0].dict.at("foreign_keys").n==0,"valid PRAGMA assignment was suppressed");
+        rt.call("execute",{db,s("PRAGMA foreign_keys=ON")},nullptr,1);
+        rt.call("script",{db,s("CREATE TABLE t(value); CREATE TABLE audit(value);")},nullptr,1);
+        rt.call("execute",{db,s("CREATE TRIGGER log_insert AFTER INSERT ON t BEGIN INSERT INTO audit VALUES(new.value); INSERT INTO audit VALUES(new.value+1); END; /* tail */")},nullptr,1);
+        rt.call("execute",{db,s("INSERT INTO t VALUES(20)")},nullptr,1);
+        require(rt.call("query",{db,s("SELECT sum(value) AS total FROM audit")},nullptr,1).list[0].dict.at("total").n==41,"trigger body treated as extra statements");
+    });
+    test("savepoints, close rollback and name reuse preserve committed data",[]{
+        const auto path=std::filesystem::temp_directory_path()/("axon-sql-life-"+std::to_string(axon::ExecutionControl::Clock::now().time_since_epoch().count()));
+        require(std::filesystem::create_directory(path),"create test directory");
+        struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code ec;std::filesystem::remove_all(path,ec);}} cleanup{path};
+        SqlRuntime rt;auto cfg=obj();cfg.dict["name"]=s("lifecycle");cfg.dict["database"]=s((path/"data.db").string());
+        auto db=rt.call("connect",{cfg},nullptr,1);
+        rt.call("script",{db,s("CREATE TABLE t(value); INSERT INTO t VALUES(1); BEGIN; SAVEPOINT stage; INSERT INTO t VALUES(2);")},nullptr,1);
+        error([&]{rt.call("close",{db},nullptr,2);},"owned by another");
+        rt.call("script",{db,s("ROLLBACK TO stage; RELEASE stage;")},nullptr,1);
+        rt.call("execute",{db,s("INSERT INTO t VALUES(3)")},nullptr,1);
+        require(rt.call("close",{db},nullptr,1).b,"close transaction");
+        auto reopened=rt.call("connect",{cfg},nullptr,2);
+        auto rows=rt.call("query",{reopened,s("SELECT value FROM t")},nullptr,2);
+        require(rows.list.size()==1&&rows.list[0].dict.at("value").n==1,"close committed pending transaction");
+        require(!rt.call("is_open",{db},nullptr,1).b,"old handle aliases reopened connection");
+        rt.call("close",{reopened},nullptr,2);
+    });
     test("driver and configuration validation",[]{
         SqlRuntime rt;auto cfg=obj();cfg.dict["driver"]=s("duckdb");error([&]{rt.call("connect",{cfg},nullptr,1);},"not implemented");
         cfg=obj();cfg.dict["typo"]=n(1);error([&]{rt.call("connect",{cfg},nullptr,1);},"unknown connection option");
