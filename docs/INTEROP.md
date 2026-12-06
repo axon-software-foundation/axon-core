@@ -50,7 +50,11 @@ family. Parallel branch snapshots share its underlying connection registry. Hand
 resources, not serializable connections or a security boundary; copying the visible dictionary is not
 an independent connection. Another SqlRuntime cannot use the handle. Closing removes its name, and a
 later connection may reuse that name. At most 1024 open connections are retained by a runtime registry;
-closed handles do not consume registry entries.
+closed handles do not consume registry entries. Connection names and capacity are reserved before
+opening a database; simultaneous opens with the same name have one winner. A rejected duplicate
+or capacity overflow does not create its requested file. A failed open releases its reservation,
+so a later attempt may reuse the name/capacity. This does not guarantee that every OS-level failure
+removes a file that SQLite itself already opened or created.
 
 ## Contextual flow.database registry
 
@@ -117,6 +121,14 @@ examples are migrated together.
 | `storage->query(db, statement, params=[], options={})` | Alias for sql->query; the old query-without-connection placeholder is removed |
 
 Both query and execute accept one statement, and reject a second before executing the first.
+Trailing whitespace, empty semicolons and SQLite line/block comments are accepted. Extra SQL is
+rejected without preparing the trailing statement: some PRAGMAs otherwise change settings during
+preparation. Prepare-time PRAGMAs in the first statement are also deferred until the complete input
+passes this guard. Valid PRAGMA calls and trigger bodies retain their normal SQLite behavior.
+This is a statement-count guard, not a sandbox or a blanket guarantee that every failing SQL call
+has no side effects (for example, result-limit failures after DML). Scripts deliberately retain
+ordered multi-statement execution.
+
 They may execute statements with side effects; query merely returns the rows directly. Use execute
 when you need metadata. `changes` is the total-changes delta for this statement, including trigger or
 foreign-key effects. `last_insert_id` is the connection's last insert rowid, not proof that the current
@@ -195,13 +207,16 @@ This does not promise availability of every optional SQLite extension or another
 limits, cancellation/recovery, file persistence, read-only access, foreign keys and file-lock deadlines.
 Interpreter cases cover main/function/flow/agent composition, raw SQL, named lookup, parallel reads,
 transaction isolation/cleanup, catchable errors and storage aliasing. `cli.sqlite` runs the example
-from an unrelated working directory. Native Windows/macOS/package acceptance is required for this patch.
+from an unrelated working directory. `cli.sqlite_lifecycle` executes the nine-group lifecycle example from a separate working directory
+with spaces, checks real files and uses native SQLite only. Additional native cases cover concurrent
+name reservation, the 1024-connection limit without filesystem side effects, valid PRAGMAs and
+multi-instruction triggers. Native Windows/macOS/package acceptance is required for this patch.
 
-## Remaining Python/shell work
+## External Python/shell boundary
 
-Current Python blocks inject only selected scalar values, return legacy string results and suppress
-stderr; a process/serialization failure can therefore look like a missing result. Native subprocess
-work is still serialized and not preempted. Shell command behavior is platform-specific. Correct typed
-exchange, explicit result presence, stderr/exit reporting, controlled process lifetimes and native
-integration tests remain required before declaring these integrations complete. The C++ keyword is
-not an implemented C++ interop backend. See the broader ROADMAP.md.
+Python blocks use explicit inputs, typed return values and isolated executable processes; shell
+bindings use environment variables and return the documented process envelope. See
+[PYTHON_INTEROP.md](PYTHON_INTEROP.md) for the current contract and prerequisites. These mechanisms
+may run Python database clients independently, but they do not turn those clients into native Axon
+SQL drivers. DuckDB and PostgreSQL remain pending native drivers; the C++ keyword is not an
+implemented C++ interop backend.
