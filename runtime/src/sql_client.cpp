@@ -1,4 +1,4 @@
-#include "sql_client.h"
+#include "data_driver.h"
 #include <sqlite3.h>
 #include <mutex>
 #include <map>
@@ -206,7 +206,7 @@ Value statement(Connection& conn,sqlite3_stmt* stmt,const Value& params,Operatio
     return result;
 }
 } // namespace
-struct SqlRuntime::Impl {
+struct SqliteDriver::Impl {
     std::mutex mutex;
     std::map<std::string,std::shared_ptr<Connection>> connections;
     std::map<std::string,std::string> names;
@@ -267,14 +267,14 @@ struct SqlRuntime::Impl {
         out.dict["driver"]=Value::from(std::string("sqlite"));out.dict["name"]=Value::from(name);return out;
     }
 };
-SqlRuntime::SqlRuntime():impl(std::make_unique<Impl>()) {}
-SqlRuntime::~SqlRuntime()=default;
-void SqlRuntime::validate_config(const Value& config,bool explicit_fields) {
+SqliteDriver::SqliteDriver():impl(std::make_unique<Impl>()) {}
+SqliteDriver::~SqliteDriver()=default;
+void SqliteDriver::validate_config(const Value& config,bool explicit_fields) {
     if(explicit_fields&&(config.kind!=Value::Kind::Dict||!config.dict.count("driver")||!config.dict.count("database")))
         fail("flow configuration requires explicit driver and database fields");
     (void)configuration(config);
 }
-Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
+Value SqliteDriver::call(const std::string& name,const std::vector<Value>& args,
                        std::shared_ptr<const ExecutionControl> inherited,uintptr_t owner) {
     ExecutionControl parent=inherited?*inherited:ExecutionControl();parent.check();
     if(name=="validate") {
@@ -396,7 +396,7 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
     if(tx) return Value::from(true);
     return name=="query"?std::move(result.dict.at("rows")):result;
 }
-void SqlRuntime::release_owner(uintptr_t owner) noexcept {
+void SqliteDriver::release_owner(uintptr_t owner) noexcept {
     try {
         std::vector<std::shared_ptr<Connection>> all;
         {std::lock_guard<std::mutex> lock(impl->mutex);for(const auto& entry:impl->connections) all.push_back(entry.second);}

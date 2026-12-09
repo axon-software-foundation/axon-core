@@ -100,3 +100,25 @@ The core is fetched from the official amalgamation archive recorded in licenses/
 cmake/Sqlite.cmake. It is statically linked, built threadsafe with math functions and without loadable
 extensions. No SQLite CLI, shell or external SQLite DLL is included. DuckDB/PostgreSQL are not
 linked or implemented drivers in this change.
+
+
+## DuckDB 2.0.1 (unreleased native database adapter)
+
+Official native static archives from https://github.com/duckdb/duckdb/releases/tag/v2.0.1 are
+selected and SHA256-pinned in cmake/Duckdb.cmake on Unix. Windows instead builds the official
+source with its active MinGW compiler to match the TLS ABI. The source archive at
+https://codeload.github.com/duckdb/duckdb/tar.gz/refs/tags/v2.0.1 has SHA256
+1deae9d4917bd069c46c25c6ddbe51a2ef06cc7c12e6a10132af4fa0fb834a14 and upstream tag commit
+8d78114e90a53823803660bf821f6073ac87da8c; cmake/DuckdbSource.cmake pins both provenance values. Axon links the engine, core_functions, JSON and
+Parquet archives; no separately installed CLI or runtime DuckDB DLL is used. DuckDB is MIT-licensed;
+its complete notice is preserved in licenses/duckdb/LICENSE. A conservative superset of the pinned
+upstream third-party license/notice files is preserved, unmodified per source entry, in
+licenses/duckdb/UPSTREAM_NOTICES.txt. Their source URLs are recorded there; inclusion of a notice
+does not assert that every upstream component is linked. No upstream source/binary is relabeled
+as original Axon code. Portable packages and developer installs retain the licenses directory.
+
+Source-build compatibility modifications for the pinned DuckDB 2.0.1 headers are recorded
+in `cmake/PatchDuckdbSource.cmake`: completion-independent C++17 reference aliases and
+non-overflowing validity-mask entry/full/tail arithmetic. The script validates upstream
+and patched SHA256 values and preserves existing MIT license headers. These changes apply
+only to the source-build path; verified upstream binary archives are not rewritten.

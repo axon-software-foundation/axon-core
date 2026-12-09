@@ -34,7 +34,9 @@ replace an existing release archive or reuse its checksums.
 - Prepare a version PR, exact-tag CI artifacts and new checksums for an RC/stable candidate.
 
 Publish 0.4.0 only after those gates. Removing a prerelease suffix alone is not stability evidence.
-Future driver order remains DuckDB then PostgreSQL; MongoDB needs a separate adapter. Shell
+DuckDB and the shared db-> API are implemented in unreleased source; require exact-commit native
+and package acceptance before publication. Next native drivers are PostgreSQL, then MongoDB;
+Redis/DynamoDB remain proposals. Future document/key-value adapters must expose their real capabilities. Shell
 arguments/environment/stdin, MCP, gRPC, scraping, additional providers, context/RAG automation,
 training and mesh stay visible in ROADMAP.md. Prefer native computation and compact context
 transfer when implementing them, so local work reduces unnecessary model-token consumption.

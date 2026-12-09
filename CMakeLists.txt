@@ -183,6 +183,26 @@ if(BUILD_TESTING)
     set_tests_properties(release.metadata PROPERTIES TIMEOUT 15)
     add_executable(axon_test_sql tests/test_sql.cpp)
     target_link_libraries(axon_test_sql PRIVATE axon_sql)
+    add_executable(axon_test_duckdb tests/test_duckdb.cpp)
+    target_link_libraries(axon_test_duckdb PRIVATE axon_sql)
+    add_test(NAME db.duckdb COMMAND axon_test_duckdb)
+    if(AXON_DUCKDB_BUILD_FROM_SOURCE)
+        add_executable(axon_test_duckdb_validity tests/test_duckdb_validity.cpp)
+        set_target_properties(axon_test_duckdb_validity PROPERTIES CXX_STANDARD 17)
+        target_include_directories(axon_test_duckdb_validity PRIVATE "${AXON_DUCKDB_INTERNAL_INCLUDE}")
+        target_link_libraries(axon_test_duckdb_validity PRIVATE axon_duckdb)
+        add_test(NAME db.duckdb.validity COMMAND axon_test_duckdb_validity)
+        set_tests_properties(db.duckdb.validity PROPERTIES TIMEOUT 15)
+        if(AXON_DUCKDB_SOURCE_ARCHIVE)
+            add_test(NAME db.duckdb.source_patch COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_duckdb_source_patch.py"
+                --cmake "${CMAKE_COMMAND}"
+                --script "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PatchDuckdbSource.cmake"
+                --archive "${AXON_DUCKDB_SOURCE_ARCHIVE}")
+            set_tests_properties(db.duckdb.source_patch PROPERTIES TIMEOUT 60)
+        endif()
+    endif()
+    set_tests_properties(db.duckdb PROPERTIES TIMEOUT 30)
     add_test(NAME sql.native COMMAND axon_test_sql)
     set_tests_properties(sql.native PROPERTIES TIMEOUT 30)
     foreach(case_name registry_type alias_type empty_alias missing_driver missing_database legacy_flat_config option_type unsupported_driver
@@ -225,7 +245,7 @@ if(BUILD_TESTING)
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
             uncaught_raise function_raise caught_raise division_zero logical_short_circuit native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status
-            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database)
+            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle duckdb flow_database)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}
                 "-DAXON_EXE=$<TARGET_FILE:axon>"

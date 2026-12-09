@@ -2,7 +2,8 @@
 
 The interoperability goal is to make Python, SQL and host shells usable from ordinary Axon programs,
 not only inside agents/tasks. Implementation and acceptance proceed in independent blocks.
-Native SQLite connections are implemented. DuckDB and PostgreSQL remain future drivers. External
+Native SQLite and DuckDB adapters are implemented in source. See [DATABASES.md](DATABASES.md) for the
+common db-> API, DuckDB-specific contract and unreleased build/platform boundaries. PostgreSQL remains pending. External
 Python now has explicit inputs, typed returns and independent child processes; shell shares the
 controlled process backend. See [PYTHON_INTEROP.md](PYTHON_INTEROP.md) for the complete contract.
 
@@ -32,7 +33,7 @@ is illustrative; the equivalent MODULES.md fence is also executed by docs.exampl
 
 | Configuration key | Default | Contract |
 | --- | --- | --- |
-| `driver` | `"sqlite"` | Only sqlite is implemented; unknown drivers raise SqlError |
+| `driver` | `"sqlite"` | SQLite options below; see DATABASES.md for duckdb; unknown drivers raise SqlError |
 | `database` | `":memory:"` | Database file path, relative to the process working directory, or a private in-memory database |
 | `name` | empty | Optional unique name while open, for `sql->connection(name)` |
 | `readonly` | `false` | Open the file read-only |
@@ -60,7 +61,7 @@ removes a file that SQLite itself already opened or created.
 
 Inside a flow, `database` is a contextual reserved property: its value must be a dictionary mapping
 non-empty aliases to connection-configuration dictionaries. Every flow configuration must explicitly
-contain `driver` and `database`; currently only the sqlite driver is supported. The ordinary connection
+contain `driver` and `database`; the sqlite and duckdb adapters validate their own options. The ordinary connection
 options above are checked by the same pure schema validator used by connect. Unknown options, invalid
 types/paths and unsupported drivers raise FlowDatabaseError with the flow/alias context before main runs.
 This is schema validation, not a connectivity, permission or credential test.
@@ -218,5 +219,5 @@ Python blocks use explicit inputs, typed return values and isolated executable p
 bindings use environment variables and return the documented process envelope. See
 [PYTHON_INTEROP.md](PYTHON_INTEROP.md) for the current contract and prerequisites. These mechanisms
 may run Python database clients independently, but they do not turn those clients into native Axon
-SQL drivers. DuckDB and PostgreSQL remain pending native drivers; the C++ keyword is not an
+SQL drivers. PostgreSQL and NoSQL engines remain pending native drivers; the C++ keyword is not an
 implemented C++ interop backend.

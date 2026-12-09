@@ -67,9 +67,10 @@ Document native PDF architecture rather than claiming MuPDF. Unique OCR temporar
 shipped in alpha.2; beta.1 exact-candidate platform acceptance remains required. See PYTHON_INTEROP.md.
 Native SQLite connections have Linux/Windows native/package acceptance. Contextual flow.database alias
 registries and pure sql->validate shipped in alpha.2 and retain focused acceptance.
-The agreed next driver order is DuckDB, then PostgreSQL, preserving explicit connection configuration
-outside agent/task declarations (flow dictionaries, main and functions). MySQL/MongoDB/Arrow remain
-separate proposals. See INTEROP.md for the current connection and transaction contract.
+DuckDB and a common db-> facade are implemented in unreleased source, preserving sql-> compatibility
+and explicit configuration in flow dictionaries, main and functions. Validate the new native/package
+commit before publication. PostgreSQL is the next native driver, followed by MongoDB; Redis/DynamoDB
+and Arrow remain proposed adapters/capabilities, not implemented drivers. See INTEROP.md for the current connection and transaction contract.
 Specify remaining regex/error semantics and unsupported hashes without changing existing contracts silently.
 
 ## 8. RAG and learning

@@ -297,3 +297,157 @@ cancellation remains covered by the existing native test, rather than simulated 
 The newly added duplicate-file and trailing-PRAGMA regressions fail against the unmodified
 baseline. Local results and OS/compiler boundaries for this delivery are recorded in its PR body;
 passing a local run does not establish Windows/macOS or future-commit acceptance.
+
+## Common database facade and native DuckDB (unreleased)
+
+Base: main `0b0acea` (SQLite lifecycle stabilization). Add `db.duckdb` and `cli.duckdb`,
+bringing CTest to 68 entries. All 18 native SQLite groups remain exercised through the facade;
+unknown-driver fixtures now use PostgreSQL because DuckDB is implemented. No former success
+fixture is disabled or converted into a fake. The existing SQLite driver implementation is
+retained behind the common native adapter boundary.
+
+Eleven DuckDB native groups cover shared names/handles/capabilities, exact typed values and
+parameter validation, statement extraction, transaction ownership/cleanup, limits, request/parent
+budgets, host cancellation and recovery, shared writes, independent memory databases, same-file
+sessions, persistence/readonly/close rollback, CSV/Parquet and pure configuration validation.
+`examples/validation/duckdb.axon` contains twelve asserted groups, including local window ranking
+and compact model context without claiming an LLM response. Successful direct execution from a
+separate temporary directory with spaces leaves no files. An added MODULES.md example executes
+the actual db-> configuration/alias syntax under docs.examples.
+
+Local evidence: Linux x64, GCC 14.2.0, C++17, CMake 4.4.5, Release with warnings as errors;
+68/68 CTest passed (9.50 seconds). A fresh configure downloaded and hash-verified the official
+DuckDB archive without a local DuckDB source override. A separate build reused that verified
+extracted source and the previously pinned SQLite source. The Linux portable archive was created,
+extracted and its self-tests/examples, including duckdb.axon, Python and beta acceptance, passed.
+No separately installed DuckDB CLI/Python package was used. Engine artifacts are static; no
+runtime DuckDB shared library is copied into the package.
+
+These results do not establish native Windows/macOS, Docker, untested architectures or a broad
+Linux ABI baseline. CI must verify the new commit, including MinGW static linkage and clean-PATH
+portable execution. Published beta.1 assets are unchanged; a new version/release remains separate.
+See DATABASES.md for deliberate type/dialect/transaction and resource-budget boundaries.
+
+## Windows DuckDB TLS/link stabilization
+
+The initial Windows integration failed at link time: its upstream MinGW archives referenced
+`__emutls_v._ZSt11__once_call` / `__emutls_v._ZSt15__once_callable`, while current MSYS2 GCC 16
+uses native TLS and no longer provides those symbols. Extension references to core skiplist
+helpers also required archive rescanning. This was a build integration defect, not a missing
+DuckDB CLI installation or a passing runtime acceptance.
+
+Windows now builds the pinned official DuckDB source with Axon's selected compiler in an isolated
+Release dependency project. Core/JSON/Parquet remain static; no replacement TLS symbols or reduced
+runtime tests are used. GNU linkers rescan the archive group. The pinned source archive/commit,
+selective extraction without test-data symlinks, compiler/recipe-scoped CI cache and longer cold
+Windows build budget are documented in DATABASES.md.
+
+Local verification (Linux x64, GCC 14.2, CMake 4.4.5): the Unix archive path passed 68/68 CTest
+with the corrected link group (10.48 seconds). A full source-built engine/core/JSON/Parquet then
+passed all eleven native DuckDB groups and the complete 68/68 suite (10.39 seconds), with strict
+Axon compilation. The source download/hash/extraction/configure pipeline was separately exercised
+without an offline override, including the curated source tree and the real upstream tag commit.
+The source-built Linux portable archive also passed extracted self-tests/examples, including
+DuckDB and Python/beta acceptance. Workflow YAML and cache configuration were checked locally.
+Native Windows GCC 16 execution,
+its clean-PATH portable acceptance and GitHub CI remain required; Linux source builds are not a
+substitute for those checks. No Axon language/runtime semantics changed in this correction.
+
+## GCC 16 clean source-build regression
+
+The Windows GCC 16.2 report contained 310 DuckDB diagnostics: 291 incomplete-type SFINAE
+warnings and 19 validity-mask string-operation overflow warnings. The reviewed source patch
+fixes their causes; it does not add warning-category exclusions or alter the C++17 language
+contract. The isolated DuckDB build treats enabled warnings as errors, and SQLite no longer
+opts out of Axon's strict warning policy.
+
+Source builds register one additional CTest, `db.duckdb.validity` (69 total; Unix native
+archive builds retain 68). It includes the real Pipeline header, forward-declared reference
+storage, conversions/reference identity, deferred callable invocation, concurrent read-only
+reference access, all mask boundaries through 512 bits for uint8/uint64 storage, preservation
+of existing tail bits and guard storage, and EntryCount arithmetic near UINT64_MAX without
+allocating an enormous buffer. These checks supplement the existing real database and Axon
+acceptance suites; they do not establish exhaustive coverage of the upstream engine.
+
+Patch application is hash-guarded and idempotent. A local check applies it to pristine pinned
+headers twice and verifies rejection of an unreviewed source change. ExternalProject tracks
+the patch file as an input; CI cache keys include its contents.
+
+Validated locally on Linux x64 with GCC 16.2.0, CMake 4.4.5, C++17 and strict Release flags:
+source-built engine/core/JSON/Parquet and Axon completed with zero compiler/CMake diagnostic
+lines in the configuration/build logs; all 69 CTests passed (12.77 seconds). Direct Axon
+acceptance passed all 12 DuckDB and 9 SQLite lifecycle groups. Linux archive creation,
+extraction and self-tests passed. An unchanged configure preserved the native options file
+timestamp; the subsequent packaging rebuild issued no compilation commands. The same
+project changes also passed 68/68 tests through the Unix native-archive path with GCC 14.2
+(15.58 seconds), with no compiler/CMake warnings. The original Pipeline header reproduces
+the GCC 16 diagnostic under -Werror, and the original EntryCount fails the maximum-size
+arithmetic regression; both corrected cases pass. This is Linux evidence, not a native
+Windows/Apple Clang run. Windows source/package acceptance and this revision's CI remain
+required; no new tag or public release asset was created.
+
+## Source-patch formatting and interrupted-state recovery
+
+The earlier CMake patch relied on physical tabs inside multiline bracket arguments. Expanding
+those tabs in an editor reproduces the reported `DuckDB compatibility patch verification failed`:
+EntryCount changes, while the multiline SetAllValid match fails. The corrected script uses
+escaped quoted strings, validates both complete results before any source replacement, and
+recognizes only the exact SHA256-pinned intermediate state for recovery. Unknown source edits
+remain errors. Final patched header hashes are identical to the previously validated engine.
+
+`tests/test_duckdb_source_patch.py` reads only the two verified regular header members from the
+SHA256-pinned source archive. Twelve cases cover pristine application, repeated application
+without timestamp changes, CRLF scripts, tab expansion, reindentation plus CRLF, known partial
+recovery, mixed pristine/patched headers, unknown edits to each header and a deliberately bad
+candidate that must leave both original headers unchanged. The harness reproduces the failure
+against the previous script and passes with the corrected script. It performs no arbitrary tar
+extraction and uses only the Python standard library.
+
+The automatic source-download path retains the archive and registers `db.duckdb.source_patch`
+(70 CTest entries). Explicit offline source overrides retain 69 entries; the harness may be run
+separately against the pinned source archive. Unix binary-archive builds retain 68 entries.
+Local Linux GCC 16.2 strict configure/build passed without compiler/CMake warnings; the complete
+offline-source suite passed 69/69 (14.15 seconds). The automatically registered source-patch test
+also passed separately (all twelve cases). Native Windows execution of this revision remains
+required. No runtime syntax, C++17 requirement, VERSION, tag or public release asset changed.
+
+### Windows text-mode staged-output regression
+
+The native Windows report subsequently passed the in-memory candidate check and failed the
+on-disk staged check. CMake 4.4.4's file(WRITE) implementation opens a text-mode stream, which
+converts LF to CRLF under the Windows CRT. Earlier editor-formatting tests reproduced another
+fragility but did not cover this platform behavior. The corrected staged writer uses
+file(CONFIGURE) with explicit LF output (binary stream), a single placeholder to preserve literal
+C++ text, and one removed substitution-tail LF to account for the template terminator.
+
+The source-patch harness verifies a Windows text-writer model byte-for-byte, then runs the real
+patch under that model on Unix; on Windows it exercises the native writer. The preceding script
+fails this case with the same `validity staged verification failed` message as the Windows log.
+The corrected script passes it, in addition to the prior eleven cases. Both final source hashes
+remain unchanged; no C++ engine or language behavior is modified. Native Windows UCRT64 acceptance
+still remains required; Linux emulation is not described as a native Windows execution.
+
+Implementation references:
+- https://github.com/Kitware/CMake/blob/v4.4.4/Source/cmFileCommand.cxx
+- https://cmake.org/cmake/help/v4.4/command/file.html#configure
+
+### Windows path forwarding in the regression helper
+
+The maintainer's Windows UCRT64 GCC 16.2/CMake 4.4.4/Python 3.14.5 log confirms a completed
+source build without compiler warnings, passing native DuckDB/validity checks, all twelve
+DuckDB Axon groups and all nine SQLite lifecycle groups. CTest reported 68 passes, the expected
+Windows io.write_failure skip, and one failure in the source-patch regression helper. Its macro
+re-evaluated backslashes in native Windows paths under unset CMP0219, producing a policy warning
+and invalid escape error. This was a test-harness failure, not a native database failure.
+
+The helper now uses a function and explicitly propagates READ/SHA256 output variables to its
+caller. Python passes forward-slash CMake paths. A literal Windows path containing backslashes
+is included in the byte-checked writer probe even on Unix, where the preceding macro reproduces
+CMP0219 plus the invalid escape error. Successful probe, repeat and patch runs reject CMake
+warnings. No warning category is suppressed and no CMP0219-specific workaround is needed.
+The standalone patch and probe declare the existing CMake 3.20 baseline; this also prevents
+legacy variable-expansion policy warnings on older supported CMake versions.
+
+The twelve source-patch cases passed with CMake 3.20.5 and CMake 4.4.5 on Linux. The registered
+source-patch CTest also passed. Native Windows rerun of this corrected helper remains required.
+No C++ engine/interpreter code, original/final source hash or test registration count changed.

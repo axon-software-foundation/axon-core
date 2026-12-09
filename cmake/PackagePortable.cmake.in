@@ -42,13 +42,13 @@ file(COPY "${source}/licenses" DESTINATION "${root}")
 file(COPY "${source}/docs/PORTABLE.md" "${source}/docs/RELEASE_NOTES.md"
     "${source}/docs/ROADMAP.md" "${source}/docs/HTTP_STATUS.md"
     "${source}/docs/LANGUAGE.md" "${source}/docs/MODULES.md" "${source}/docs/BETA_SCOPE.md"
-    "${source}/docs/EXECUTION_CONTROL.md" "${source}/docs/PARALLEL.md" "${source}/docs/INTEROP.md" "${source}/docs/PYTHON_INTEROP.md" DESTINATION "${root}/docs")
+    "${source}/docs/EXECUTION_CONTROL.md" "${source}/docs/PARALLEL.md" "${source}/docs/INTEROP.md" "${source}/docs/PYTHON_INTEROP.md" "${source}/docs/DATABASES.md" DESTINATION "${root}/docs")
 file(COPY "${source}/examples/validation" DESTINATION "${root}/examples" PATTERN "__pycache__" EXCLUDE PATTERN "*.pyc" EXCLUDE)
 file(COPY "${source}/examples/flows.axon" DESTINATION "${root}/examples")
 file(COPY "${source}/tests/run_beta_acceptance.py" DESTINATION "${root}/tests")
 
 file(WRITE "${root}/BUILD_INFO.txt"
-    "Axon ${version}\nPlatform: ${platform}\nConfiguration: ${AXON_CONFIG}\nCompiler: @CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@\nCMake: @CMAKE_VERSION@\nStatic MinGW runtime: @AXON_STATIC_RUNTIME@\nLocal candidate: clean-machine acceptance and release tag are required before publication.\n")
+    "Axon ${version}\nPlatform: ${platform}\nConfiguration: ${AXON_CONFIG}\nCompiler: @CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@\nCMake: @CMAKE_VERSION@\nStatic MinGW runtime: @AXON_STATIC_RUNTIME@\nDuckDB: @AXON_DUCKDB_VERSION@ (pinned static core/JSON/Parquet)\nDuckDB source build: @AXON_DUCKDB_BUILD_FROM_SOURCE@\nLocal candidate: clean-machine acceptance and release tag are required before publication.\n")
 
 # Record provenance when building from a checkout. Source ZIPs without .git
 # remain buildable, but are explicitly marked rather than assigned a fake SHA.
@@ -102,7 +102,7 @@ if(platform STREQUAL "windows-x64")
         foreach(dll IN LISTS dlls)
             string(REGEX REPLACE "^dll name: " "" dll "${dll}")
             string(STRIP "${dll}" dll)
-            if(NOT dll MATCHES "^(kernel32|kernelbase|advapi32|ws2_32|msvcrt|ucrtbase|user32|shell32|ole32|oleaut32|bcrypt|ntdll|secur32|crypt32|iphlpapi|userenv|version)\\.dll$"
+            if(NOT dll MATCHES "^(kernel32|kernelbase|advapi32|ws2_32|msvcrt|ucrtbase|user32|shell32|ole32|oleaut32|bcrypt|ntdll|secur32|crypt32|iphlpapi|userenv|version|rstrtmgr)\\.dll$"
                AND NOT dll MATCHES "^(api-ms-win-|ext-ms-win-)[a-z0-9.-]+\\.dll$")
                 message(FATAL_ERROR "Non-system DLL ${dll} required by ${exe_name}; no ZIP was generated. Check static runtime linkage.")
             endif()
@@ -166,7 +166,7 @@ if(version_pos LESS 0)
     message(FATAL_ERROR "Extracted CLI version does not match VERSION")
 endif()
 smoke(0 test)
-foreach(sample functions main tasks delays sqlite flow_database)
+foreach(sample functions main tasks delays sqlite flow_database duckdb)
     smoke(0 run "${installed}/examples/validation/${sample}.axon")
 endforeach()
 smoke(0 run "${installed}/examples/flows.axon")

@@ -2,7 +2,37 @@
 
 ## [Unreleased]
 
+### Added
+
+- Common db-> connection facade and driver capabilities, retaining sql->/storage->query compatibility
+  and the existing SQLite behavior. Runtime-local names, capacity and handles are shared across drivers.
+- Native pinned DuckDB 2.0.1 static adapter with bound parameters, exact integer/decimal conversions,
+  transaction ownership/cleanup, interruptible query budgets and configurable engine resources.
+  Include local core/JSON/Parquet analytics, native regression cases and executable Axon acceptance.
+  See DATABASES.md for explicit dialect/type/platform boundaries; published beta.1 assets are unchanged.
+
 ### Fixed
+
+- Preserve Windows backslashes in the source-patch test's file-operation helper by using
+  function scope instead of macro substitution. Normalize CMake input paths, propagate
+  READ/SHA256 outputs explicitly, and declare the standalone script's CMake 3.20 baseline.
+
+- Write the hash-verified DuckDB patch candidates in explicit binary LF mode on Windows.
+  Preserve the final newline and literal C++ content, and regress Windows CRT text-write
+  conversion on Unix CI as well as on Windows before accepting patched source bytes.
+
+- Make the DuckDB source compatibility patch independent of editor indentation and script
+  line endings. Recover only the hash-identified interrupted EntryCount-only patch, verify
+  both candidate headers before replacing either, and regress formatting/recovery in CTest.
+
+- Fix GCC 16 DuckDB source diagnostics without disabling warning categories: use a
+  completion-independent C++17 reference wrapper and overflow-safe validity-mask arithmetic.
+  Build the isolated native dependency with warnings as errors, preserve C++17, and
+  invalidate CI dependency caches when the pinned compatibility patch changes.
+
+- Build Windows DuckDB with Axon's active MinGW compiler instead of mixing pre-GCC-16
+  emulated-TLS objects with the current UCRT64 runtime. Rescan the static engine/extension
+  archive group to resolve cyclic helper references. Cache the native dependency in Windows CI.
 
 - Reserve SQLite connection names and registry capacity before opening database files;
   release reservations after failed opens. Reject multi-statement query/execute calls

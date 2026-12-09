@@ -60,7 +60,7 @@ jobs:
   windows:
     name: Windows UCRT64 / ${{ matrix.config }}
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +83,20 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-python
+      - name: Identify native dependency toolchain
+        id: duckdb-toolchain
+        run: echo "version=$(gcc -dumpfullversion -dumpversion)" >> "$GITHUB_OUTPUT"
+      - name: Cache source-built DuckDB
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build-validation/duckdb-native/
+            build-validation/_deps/axon_duckdb_native/
+            build-validation/_deps/axon_duckdb_source-src/
+            build-alpha/duckdb-native/
+            build-alpha/_deps/axon_duckdb_native/
+            build-alpha/_deps/axon_duckdb_source-src/
+          key: ${{ runner.os }}-duckdb-2.0.1-${{ matrix.config }}-${{ steps.duckdb-toolchain.outputs.version }}-${{ hashFiles('cmake/Duckdb*.cmake', 'cmake/ExtractDuckdbSource.cmake', 'cmake/PatchDuckdbSource.cmake') }}
       - name: Check version and release tag
         run: bash scripts/check-release.sh
       - name: Validate Debug build

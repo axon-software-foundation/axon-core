@@ -278,7 +278,7 @@ boundaries are not certified by the example. Inspect the implementation before r
 | OCR (Tesseract) | `ocr->installed()`, `languages()`, `read(path, language="eng")` | Tesseract and language data are external. Local Linux success/failure checks passed; no complete CI OCR integration matrix |
 | Shell | `shell { ... }`, `shell->exec(command)`, `shell.stdout`, `shell.exitcode` | Independent cancellable process; structured __result__ with stdout/stderr/exit_code; host shell dialect |
 | Python | `python { ... }` | Explicit [name=value] inputs, return, typed __result__; fresh external Python process; see PYTHON_INTEROP.md |
-| SQL / SQLite | `sql->connect/query/execute/script`, transaction/lifecycle calls | Native explicit connections; see INTEROP.md |
+| Native databases / SQL | `db->connect/query/execute/script/capabilities`, compatible `sql->` aliases | SQLite and DuckDB; see DATABASES.md and INTEROP.md |
 | Storage alias | `storage->query(db, statement, params, options)` | SQL query alias; no implicit connection or additional drivers |
 | Whisper | `whisper->transcribe(...)` | Stub returning an empty string; no working transcription integration |
 | HTTP/HTTPS | `http->get/post/json` | Public module in the working tree; verified TLS, structured responses and limits; see HTTP_STATUS.md |
@@ -331,5 +331,27 @@ main {
     rows=sql->query(db,"SELECT value FROM numbers")
     if rows[0]["value"] != 42 { raise "SQLite result" }
     sql->close(db)
+}
+```
+
+
+## Common database API and DuckDB (unreleased source)
+
+`db->` shares handles and names with `sql->`; only configuration selects the SQL driver.
+See [DATABASES.md](DATABASES.md) for exact types, dialect differences, limits, transaction-control
+methods, capabilities and local CSV/Parquet analytics. Published beta.1 assets are unchanged.
+
+<!-- axon-check: run -->
+```axon
+flow Analytics {
+    debug=false
+    database={"local":{"driver":"duckdb","database":":memory:","threads":1,"memory_limit":"128MB"}}
+}
+main {
+    connection=db->connect(Analytics.database["local"])
+    rows=db->query(connection,"SELECT $value AS answer",{"value":42})
+    if rows[0]["answer"]!=42 { raise "DuckDB result" }
+    if sql->is_open(connection)!=true { raise "Alias compatibility" }
+    db->close(connection)
 }
 ```

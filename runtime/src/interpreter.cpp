@@ -2522,7 +2522,7 @@ Value Interpreter::eval_task_call(AxonNode* node, EnvPtr env) {
     // Builtin modules: file, memory, storage, whisper
     static const std::vector<std::string> builtins = {
         "file", "memory", "storage", "whisper", "shell",
-        "csv", "json", "date", "pdf", "image", "codec", "hash", "ocr", "sleep", "print", "type", "http", "sql"
+        "csv", "json", "date", "pdf", "image", "codec", "hash", "ocr", "sleep", "print", "type", "http", "sql", "db"
     };
     for (auto& b : builtins) {
         if (agent_name == b)
@@ -2608,9 +2608,9 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
                                       const std::string&         fn,
                                       const std::vector<Value>&  args,
                                       EnvPtr                     env) {
-    if (mod == "sql" || (mod == "storage" && fn == "query")) {
+    if (mod == "sql" || mod == "db" || (mod == "storage" && fn == "query")) {
         try {
-            if (mod == "sql" && fn == "use") {
+            if ((mod == "sql" || mod == "db") && fn == "use") {
                 if (args.size() != 1) throw std::runtime_error("SqlError: use requires one connection");
                 Value open = _shared->sql.call("is_open", args, _execution, reinterpret_cast<uintptr_t>(this));
                 if (!open.b) throw std::runtime_error("SqlError: connection is closed");

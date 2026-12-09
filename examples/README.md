@@ -38,6 +38,9 @@ Parallel validation: `validation/parallel.axon` runs without providers;
 `validation/http.axon` is manual HTTPS acceptance against the public repository API; it requires
 Internet access. Automated HTTP/TLS fixtures use loopback and are included in CTest.
 
+- `validation/duckdb.axon`: twelve common db->/DuckDB groups, including SQLite alias compatibility,
+  exact values, bound parameters, transactions/parallel cleanup, cancellation, local CSV/Parquet,
+  ranking/compact context, persistence/readonly, raw SQL and cleanup. No CLI/Python/server/model.
 - `validation/sqlite_lifecycle.axon`: nine native SQLite lifecycle groups, including rejected
   opens without file creation, PRAGMA guard recovery, savepoints, close/branch rollback,
   shared writes, independent transactions, lock timeouts and cleanup. No external service;
