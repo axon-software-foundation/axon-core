@@ -5,7 +5,7 @@ flow Analytics {
     debug=false
     timeout=30
     database={
-        "analytics":{"driver":"duckdb","database":"analytics.duckdb","threads":2,"memory_limit":"128MB","name":"analytics"},
+        "analytics":{"driver":"duckdb","database":":memory:","threads":2,"memory_limit":"128MB","name":"analytics"},
         "catalog":{"driver":"sqlite","database":":memory:","name":"catalog"}
     }
 }
