@@ -10,6 +10,12 @@ if(NOT AXON_CHANNEL)
     set(AXON_CHANNEL "stable")
 endif()
 project(axon_runtime VERSION ${AXON_BASE_VERSION} LANGUAGES C CXX)
+# The optional engine belongs to adapters/duckdb, never to this project.
+foreach(obsolete AXON_DUCKDB_BUILD_FROM_SOURCE AXON_DUCKDB_BUILD_JOBS AXON_DUCKDB_SOURCE_DIR)
+    if(DEFINED ${obsolete})
+        message(FATAL_ERROR "${obsolete} is an adapter-only option. Use a fresh core build directory without DuckDB SDK flags; configure adapters/duckdb separately.")
+    endif()
+endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 configure_file(cmake/axon_version.h.in generated/axon_version.h @ONLY)
 
@@ -112,7 +118,6 @@ add_executable(axon
     runtime/src/interop_process.cpp
     runtime/src/memory_store.cpp
     runtime/src/semantic_memory.cpp
-    runtime/src/document_io.cpp
     runtime/src/office_reader.cpp
     runtime/src/pdf_reader.cpp
     runtime/src/modules.cpp
@@ -144,7 +149,6 @@ add_executable(axon_test_interp
     runtime/src/interop_process.cpp
     runtime/src/memory_store.cpp
     runtime/src/semantic_memory.cpp
-    runtime/src/document_io.cpp
     runtime/src/office_reader.cpp
     runtime/src/pdf_reader.cpp
     runtime/src/modules.cpp
@@ -183,6 +187,24 @@ if(BUILD_TESTING)
     set_tests_properties(release.metadata PROPERTIES TIMEOUT 15)
     add_executable(axon_test_sql tests/test_sql.cpp)
     target_link_libraries(axon_test_sql PRIVATE axon_sql)
+    set(AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE "" CACHE FILEPATH "Separately installed external DuckDB adapter for integration tests")
+    if(AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE)
+        add_executable(axon_test_duckdb tests/test_duckdb.cpp)
+        target_link_libraries(axon_test_duckdb PRIVATE axon_sql)
+        add_test(NAME db.duckdb COMMAND "${CMAKE_COMMAND}" -E env "AXON_DUCKDB_ADAPTER=${AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE}" $<TARGET_FILE:axon_test_duckdb>)
+        set_tests_properties(db.duckdb PROPERTIES TIMEOUT 60)
+    endif()
+    # Protocol fault injection is test-only and does not require DuckDB or Python.
+    add_executable(axon_fake_data_adapter tests/fake_data_adapter.cpp runtime/src/document_io.cpp)
+    target_link_libraries(axon_fake_data_adapter PRIVATE axon_core)
+    add_executable(axon_test_external_data tests/test_external_data.cpp)
+    target_link_libraries(axon_test_external_data PRIVATE axon_sql)
+    if(WIN32)
+        target_link_libraries(axon_fake_data_adapter PRIVATE shell32)
+        target_link_libraries(axon_test_external_data PRIVATE shell32)
+    endif()
+    add_test(NAME db.external_transport COMMAND axon_test_external_data $<TARGET_FILE:axon_fake_data_adapter>)
+    set_tests_properties(db.external_transport PROPERTIES TIMEOUT 40)
     add_test(NAME sql.native COMMAND axon_test_sql)
     set_tests_properties(sql.native PROPERTIES TIMEOUT 30)
     foreach(case_name registry_type alias_type empty_alias missing_driver missing_database legacy_flat_config option_type unsupported_driver
@@ -225,7 +247,7 @@ if(BUILD_TESTING)
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
             uncaught_raise function_raise caught_raise division_zero logical_short_circuit native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status
-            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database)
+            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}
                 "-DAXON_EXE=$<TARGET_FILE:axon>"
@@ -236,6 +258,14 @@ if(BUILD_TESTING)
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.cmake")
         set_tests_properties(cli.${case_name} PROPERTIES TIMEOUT 20)
     endforeach()
+    if(AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE)
+        add_test(NAME cli.duckdb COMMAND "${CMAKE_COMMAND}" -E env "AXON_DUCKDB_ADAPTER=${AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE}"
+            "${CMAKE_COMMAND}" "-DAXON_EXE=$<TARGET_FILE:axon>" "-DEXIT_EXE=$<TARGET_FILE:axon_test_exit>" "-DTEST_CASE=duckdb"
+            "-DWORK_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli-cases"
+            "-DVALIDATION_DIR=${CMAKE_CURRENT_SOURCE_DIR}/examples/validation"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.cmake")
+        set_tests_properties(cli.duckdb PROPERTIES TIMEOUT 60)
+    endif()
     set_tests_properties(runtime interpreter PROPERTIES TIMEOUT 30)
     add_test(NAME docs.examples
         COMMAND ${CMAKE_COMMAND}

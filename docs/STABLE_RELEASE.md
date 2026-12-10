@@ -34,7 +34,9 @@ replace an existing release archive or reuse its checksums.
 - Prepare a version PR, exact-tag CI artifacts and new checksums for an RC/stable candidate.
 
 Publish 0.4.0 only after those gates. Removing a prerelease suffix alone is not stability evidence.
-Future driver order remains DuckDB then PostgreSQL; MongoDB needs a separate adapter. Shell
+The optional external DuckDB adapter and common db-> API require exact-commit platform acceptance.
+DuckDB must remain outside the base build/package. PostgreSQL then MongoDB remain next adapters;
+additional document/key-value engines need capability-specific contracts. Shell
 arguments/environment/stdin, MCP, gRPC, scraping, additional providers, context/RAG automation,
 training and mesh stay visible in ROADMAP.md. Prefer native computation and compact context
 transfer when implementing them, so local work reduces unnecessary model-token consumption.

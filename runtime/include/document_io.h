@@ -5,9 +5,10 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
-#include "interpreter.h"
+#include "interfaces.hpp"
 
 namespace axon {
+using Value = AxonValue;
 
 // ── CSV ──────────────────────────────────────────────────────
 Value      csv_parse     (const std::string& text, char delimiter=',', bool has_header=true);

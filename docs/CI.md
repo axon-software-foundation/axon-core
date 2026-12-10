@@ -73,3 +73,18 @@ The latter compares the exact CLI version with VERSION, the first changelog rele
 `check-release.sh` also checks the release-note heading before compilation. Release packaging runs
 integrated acceptance again against the extracted binaries and included example/runner. Live
 Ollama acceptance remains a separate manual gate. No new workflow permissions are required.
+
+
+## Optional external database component
+
+The existing Axon CI matrix builds/packages the core without DuckDB. Its protocol fault tests
+need no external engine. `duckdb-adapter.yml` is a separate Linux/Windows integration workflow:
+build the optional executable, run component checks, create/extract its separate archive, then
+run core acceptance against that extracted executable. Windows builds the SDK once per compiler/
+recipe cache key in this workflow only; Debug/Release core jobs never build the SDK.
+
+Adapter candidates are uploaded as `duckdb-adapter-*`, separate from base Axon artifacts. They
+are not automatically attached to releases or installed into the core. Component checks are new
+job names: assess them before merging this feature. Existing protected-branch check names remain
+unchanged. The workflow uses path filters; do not require a path-filtered check for every unrelated
+PR unless repository policy also supplies an always-running gate.

@@ -36,7 +36,7 @@ elseif(TEST_CASE STREQUAL "missing_driver" OR TEST_CASE STREQUAL "missing_databa
 elseif(TEST_CASE STREQUAL "option_type")
     set(expected "readonly must be bool")
 elseif(TEST_CASE STREQUAL "unsupported_driver")
-    set(expected "supported driver: sqlite")
+    set(expected "supported drivers: sqlite, duckdb")
 elseif(TEST_CASE STREQUAL "duplicate_declaration")
     set(expected "duplicate database declaration")
 elseif(TEST_CASE STREQUAL "duplicate_alias")

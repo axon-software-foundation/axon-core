@@ -61,7 +61,7 @@ main {
     catch err { rejected=err.find("readonly must be bool")>=0 }
     assert_ok(rejected,"invalid option type was accepted")
     rejected=false
-    try { sql->validate({"driver":"duckdb","database":":memory:"}) }
+    try { sql->validate({"driver":"postgresql","database":":memory:"}) }
     catch err { rejected=err.find("not implemented")>=0 }
     assert_ok(rejected,"an unsupported driver was accepted")
     rejected=false

@@ -125,9 +125,13 @@ they are not all release acceptance examples. Historical RFCs are design records
 Axon code is MIT licensed: see [LICENSE](LICENSE). Dependencies retain their licenses in
 [licenses](licenses) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Native SQLite connections are available in the current source tree; see [interop and SQL](docs/INTEROP.md).
-Configuration can live in flow dictionaries, main or functions. The first build fetches pinned SQLite
-sources; the resulting runtime needs no external SQLite DLL, CLI, Python or server for this module.
+The common `db->` API supports embedded SQLite and an optional external DuckDB adapter in the
+unreleased source tree; `sql->` remains compatible. See [database adapters](docs/DATABASES.md)
+and [interop and SQL](docs/INTEROP.md). Published beta.1 assets retain their original scope.
+Configuration can live in flow dictionaries, main or functions. The base build fetches only the
+existing SQLite dependency for this layer: it does not download, compile, link or bundle DuckDB.
+DuckDB users separately install `axon-db-duckdb` and configure its path or PATH. The ordinary
+`duckdb.exe` CLI is not this protocol adapter. No Python runtime is required for the adapter.
 
 Within a flow, `database` declares configurations by alias; opening is explicit. See
 [the connection contract and migration](docs/INTEROP.md#contextual-flowdatabase-registry) and
