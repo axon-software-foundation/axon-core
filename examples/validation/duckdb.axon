@@ -1,0 +1,170 @@
+# External DuckDB + common db-> API acceptance. Install axon-db-duckdb separately.
+# Set AXON_DUCKDB_ADAPTER or put the adapter on PATH. No Python runtime is needed.
+# This exercises the real engine; successful runs remove their generated files.
+flow Analytics {
+    debug=false
+    timeout=30
+    database={
+        "analytics":{"driver":"duckdb","database":"analytics.duckdb","threads":2,"memory_limit":"128MB","name":"analytics"},
+        "catalog":{"driver":"sqlite","database":":memory:","name":"catalog"}
+    }
+}
+func assert_ok(ok,message) { if ok != true { raise message } }
+func count_rows(connection) { return db->query(connection,"SELECT count(*) AS total FROM samples")[0]["total"] }
+func worker(value) {
+    connection=db->connect({"driver":"duckdb","threads":1})
+    db->execute(connection,"CREATE TABLE samples(value INTEGER)")
+    db->begin(connection)
+    db->execute(connection,"INSERT INTO samples VALUES(?)",[value])
+    db->commit(connection)
+    total=db->query(connection,"SELECT sum(value) AS total FROM samples")[0]["total"]
+    db->close(connection)
+    return total
+}
+func denied_branch(connection) {
+    denied=false
+    try { db->query(connection,"SELECT count(*) AS total FROM samples") }
+    catch err { denied=err.find("owned by another parallel branch")>=0 }
+    return denied
+}
+func unfinished_branch(connection) {
+    db->begin(connection)
+    db->execute(connection,"INSERT INTO samples VALUES(999)")
+    return count_rows(connection)
+}
+func add_row(connection,value) { db->execute(connection,"INSERT INTO samples VALUES(?)",[value]) return true }
+main {
+    assert_ok(db->validate(Analytics.database["analytics"]),"Pure configuration validation failed")
+    analytics=db->connect(Analytics.database["analytics"])
+    catalog=db->connect(Analytics.database["catalog"])
+    assert_ok(db->capabilities(analytics)["execution"]=="external_process","DuckDB must run externally")
+    assert_ok(db->capabilities(analytics)["parquet"],"DuckDB capability missing")
+    assert_ok(db->capabilities(catalog)["savepoints"],"SQLite capability changed")
+    assert_ok(db->capabilities(analytics)["savepoints"]==false,"DuckDB advertised savepoints")
+    assert_ok(sql->is_open(analytics) && db->is_open(catalog),"Aliases do not share handles")
+    db->execute(catalog,"CREATE TABLE catalog(value)")
+    sql->execute(catalog,"INSERT INTO catalog VALUES(?)",[42])
+    assert_ok(db->query(catalog,"SELECT value FROM catalog")[0]["value"]==42,"SQLite compatibility failed")
+    rejected=false
+    try { db->connect({"driver":"sqlite","name":"analytics"}) }
+    catch err { rejected=err.find("already in use")>=0 }
+    assert_ok(rejected,"Names were not unique across drivers")
+    print("PASS 01: common configuration, capabilities and compatible aliases")
+
+    db->script(analytics,"CREATE TABLE samples(value INTEGER UNIQUE); CREATE TABLE products(id INTEGER,amount DOUBLE);")
+    inserted=db->execute(analytics,"INSERT INTO samples VALUES($value) RETURNING value",{"value":7})
+    assert_ok(inserted["rows"][0]["value"]==7 && inserted["last_insert_id"]==null,"DuckDB insert metadata is misleading")
+    payload="x'); DROP TABLE samples; --"
+    echoed=db->query(analytics,"SELECT $payload AS value",{"payload":payload})
+    assert_ok(echoed[0]["value"]==payload && count_rows(analytics)==1,"Bound data executed as SQL")
+    print("PASS 02: bound parameters, injection isolation and RETURNING")
+
+    typed=db->query(analytics,"SELECT true AS flag,NULL AS missing,9223372036854775807::BIGINT AS large,-1.2300::DECIMAL(18,4) AS price,? AS binary",[sql->query(catalog,"SELECT X'00FF10' AS binary")[0]["binary"]])[0]
+    assert_ok(typed["flag"] && typed["missing"]==null,"Boolean/null conversion failed")
+    assert_ok(typed["large"]=="9223372036854775807" && typed["price"]=="-1.2300","Exact numeric output lost precision")
+    db->execute(analytics,"CREATE TABLE payloads(value BLOB)")
+    db->execute(analytics,"INSERT INTO payloads VALUES(?)",[typed["binary"]])
+    assert_ok(db->query(analytics,"SELECT hex(value) AS value FROM payloads")[0]["value"]=="00FF10","Binary roundtrip failed")
+    nested=json->parse(db->query(analytics,"SELECT to_json({'items':[1,2]})::VARCHAR AS value")[0]["value"])
+    assert_ok(nested["items"][1]==2,"Explicit nested conversion failed")
+    print("PASS 03: typed values, exact decimals and explicit nested JSON")
+
+    db->begin(analytics)
+    rejected=false
+    try { db->execute(analytics,"INSERT INTO samples VALUES(7)") }
+    catch err { rejected=err.find("SqlError:")>=0 }
+    db->rollback(analytics)
+    assert_ok(rejected && count_rows(analytics)==1,"Constraint rollback recovery failed")
+    db->begin(analytics)
+    db->execute(analytics,"INSERT INTO samples VALUES(8)")
+    db->commit(analytics)
+    assert_ok(count_rows(analytics)==2,"Commit lost data")
+    print("PASS 04: explicit transactions and constraint recovery")
+
+    rejected=false
+    try { db->execute(analytics,"DELETE FROM samples; SELECT 1") }
+    catch err { rejected=err.find("one statement")>=0 }
+    assert_ok(rejected && count_rows(analytics)==2,"Statement guard had side effects")
+    rejected=false
+    try { db->query(analytics,"SELECT 1 AS value,2 AS value") }
+    catch err { rejected=err.find("duplicate result")>=0 }
+    assert_ok(rejected,"Ambiguous columns accepted")
+    print("PASS 05: statement-count and column-name guards")
+
+    db->begin(analytics)
+    parallel {
+        denied=denied_branch(analytics)
+        independent=worker(42)
+    }
+    db->rollback(analytics)
+    assert_ok(denied && independent==42,"Transaction ownership mixed branches")
+    parallel { pending=unfinished_branch(analytics) }
+    assert_ok(pending==3 && count_rows(analytics)==2,"Unfinished branch was not rolled back")
+    parallel {
+        left=add_row(analytics,10)
+        right=add_row(analytics,20)
+        separate=worker(9)
+    }
+    assert_ok(left && right && separate==9 && count_rows(analytics)==4,"Parallel writes lost data")
+    print("PASS 06: branch isolation, cleanup and concurrent independent work")
+
+    for options in [{"max_rows":1},{"max_bytes":4}] {
+        rejected=false
+        try { db->query(analytics,"SELECT value FROM samples",[],options) }
+        catch err { rejected=err.find("limit")>=0 }
+        assert_ok(rejected && count_rows(analytics)==4,"Result limit or recovery failed")
+    }
+    rejected=false
+    try { db->query(analytics,"SELECT sum(sin(i::DOUBLE)) AS total FROM range(1000000000) t(i)",[],{"timeout":0.03}) }
+    catch err { rejected=err.find("TimeoutError:")>=0 }
+    assert_ok(rejected && count_rows(analytics)==4,"Deadline or interrupt recovery failed")
+    print("PASS 07: row/byte limits and catchable query deadline")
+
+    token=sql->query(catalog,"SELECT lower(hex(randomblob(16))) AS token")[0]["token"]
+    csv_path="axon duckdb "+token+".csv"
+    parquet_path="axon duckdb "+token+".parquet"
+    database_path="axon duckdb "+token+".db"
+    # Filenames here are generated from a fixed prefix and a hex token, never user SQL.
+    db->execute(analytics,"INSERT INTO products VALUES(1,10.5),(2,20.25),(3,5.25)")
+    db->execute(analytics,"COPY products TO '"+csv_path+"' (FORMAT CSV, HEADER)")
+    db->execute(analytics,"COPY products TO '"+parquet_path+"' (FORMAT PARQUET)")
+    csv_rows=db->query(analytics,"SELECT count(*) AS count,sum(amount) AS total FROM read_csv(?)",[csv_path])[0]
+    parquet_rows=db->query(analytics,"SELECT count(*) AS count,sum(amount) AS total FROM read_parquet(?)",[parquet_path])[0]
+    assert_ok(csv_rows["count"]==3 && parquet_rows["total"]==36,"Local CSV/Parquet analytics failed")
+    print("PASS 08: native local CSV and Parquet analytics")
+
+    ranked=db->query(analytics,"SELECT id,amount,row_number() OVER(ORDER BY amount DESC) AS rank FROM read_parquet(?) ORDER BY rank LIMIT ?",[parquet_path,2])
+    context={"count":parquet_rows["count"],"total":parquet_rows["total"],"top":ranked}
+    assert_ok(context["top"][0]["id"]==2 && context["top"].size()==2,"Local context selection failed")
+    print("Compact context for an optional model: ",json->stringify(context))
+    print("PASS 09: window ranking and compact context without an LLM")
+
+    saved=db->connect({"driver":"duckdb","database":database_path})
+    db->script(saved,"CREATE TABLE audit(value INTEGER); INSERT INTO audit VALUES(42);")
+    db->begin(saved)
+    db->execute(saved,"INSERT INTO audit VALUES(99)")
+    old=saved
+    db->close(saved)
+    readonly=db->connect({"driver":"duckdb","database":database_path,"readonly":true,"create":false})
+    assert_ok(db->query(readonly,"SELECT count(*) AS total FROM audit")[0]["total"]==1,"Close committed pending data")
+    rejected=false
+    try { db->execute(readonly,"INSERT INTO audit VALUES(10)") }
+    catch err { rejected=err.find("SqlError:")>=0 }
+    assert_ok(rejected && db->is_open(old)==false,"Readonly or stale handle failed")
+    db->close(readonly)
+    print("PASS 10: persistent data, close rollback and readonly access")
+
+    db->use(analytics)
+    sql { SELECT count(*) AS total FROM samples; }
+    assert_ok(__result__[0]["total"]==4,"db->use did not select raw SQL connection")
+    assert_ok(db->connection("analytics")["driver"]=="duckdb","Named connection lost driver")
+    db->close(analytics)
+    sql->close(catalog)
+    assert_ok(db->close(analytics)==false,"Repeated close did not return false")
+    print("PASS 11: raw SQL, shared named lookup and explicit closing")
+
+    assert_ok(file->delete(csv_path) && file->delete(parquet_path) && file->delete(database_path),"Acceptance cleanup failed")
+    assert_ok(file->exists(csv_path)==false && file->exists(parquet_path)==false && file->exists(database_path)==false,"Acceptance left data files")
+    print("PASS 12: generated file cleanup")
+    print("PASS external DuckDB acceptance")
+}

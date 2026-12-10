@@ -71,3 +71,12 @@ compact model context and shell recovery. Run it through `tests/run_beta_accepta
 <executable>`; the runner creates its local HTTP fixture and `beta-fixture.json` automatically.
 Do not run the Axon file alone without that configuration. Add `--ollama` for a real optional
 Ollama/llama3.2 call. Both source and portable layouts include the runner and example.
+
+
+- `validation/external_data_errors.axon`: four groups that run without DuckDB installed: pure
+  configuration checks, actionable/catchable missing-executable errors, option validation and
+  independent SQLite recovery with reserved-name cleanup.
+- `validation/duckdb.axon`: twelve groups using the **real separately installed** `axon-db-duckdb`
+  adapter: types/bytes/exact numbers, parameters, transactions/ownership, deadlines/recovery,
+  local CSV/Parquet, aggregation/ranking, persistence/readonly, raw SQL and cleanup. Configure
+  `AXON_DUCKDB_ADAPTER` or PATH first. No Python runtime or model is needed.

@@ -4,7 +4,6 @@
  * Native CSV + JSON parsers. No external dependencies.
  */
 #include "../include/document_io.h"
-#include "../include/interpreter.h"
 
 #include <sstream>
 #include <fstream>

@@ -1,0 +1,27 @@
+# Runs without DuckDB, its CLI, or the external adapter installed.
+# Configuration validation is pure; connect validates executable availability.
+func assert_ok(ok,message) { if ok != true { raise message } }
+main {
+    config={"driver":"duckdb","database":":memory:","name":"analytics","executable":"axon-adapter-deliberately-missing-9b06889"}
+    assert_ok(db->validate(config),"Valid configuration was rejected")
+    print("PASS 01: configuration validation does not require an installed adapter")
+    rejected=false
+    try { db->connect(config) }
+    catch err { rejected=err.find("adapter executable not found")>=0 && err.find("install")>=0 }
+    assert_ok(rejected,"Missing adapter must produce an actionable error")
+    print("PASS 02: missing adapter is catchable and reports installation guidance")
+    for invalid in [null,42,"",true] {
+        rejected=false
+        try { db->validate({"driver":"duckdb","executable":invalid}) }
+        catch err { rejected=true }
+        assert_ok(rejected,"Invalid executable option was accepted")
+    }
+    print("PASS 03: executable option type and empty-path validation")
+    # Failed external connections release their reserved names.
+    connection=db->connect({"driver":"sqlite","database":":memory:","name":"analytics"})
+    assert_ok(db->query(connection,"SELECT 42 AS answer")[0]["answer"]==42,"SQLite recovery failed")
+    assert_ok(db->capabilities(connection)["execution"]=="embedded","SQLite capability changed")
+    db->close(connection)
+    print("PASS 04: SQLite works independently and failed connects do not leak names")
+    print("PASS external database error acceptance")
+}

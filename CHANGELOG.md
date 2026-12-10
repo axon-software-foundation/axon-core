@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- Standard `db->` facade, shared SQL connection registry and driver capabilities, preserving
+  `sql->` and `storage->query` compatibility and native SQLite behavior.
+- Optional DuckDB connections through the separately installed `axon-db-duckdb` executable.
+  Discover the adapter using configuration, `AXON_DUCKDB_ADAPTER` or PATH; validate its protocol
+  before opening sessions. DuckDB is never fetched, linked or packaged by the core build.
+- Independent DuckDB adapter project with bound values, transactions, cancellation, local
+  CSV/Parquet analytics, resource settings and upstream provenance/license records.
+- External-process fault tests and runnable Axon acceptance for missing dependencies, typed
+  results, query recovery and the real optional adapter. Existing beta.1 assets are unchanged.
+
 ### Fixed
 
 - Reserve SQLite connection names and registry capacity before opening database files;

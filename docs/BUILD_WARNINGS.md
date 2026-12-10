@@ -29,3 +29,13 @@ bash scripts/package.sh -G Ninja \
 
 If a compiler reports another warning, preserve the full diagnostic and fix its cause.
 Runtime failures, Windows application-control blocks and compiler warnings require different diagnoses.
+
+
+## External database components
+
+The base build has no DuckDB SDK, fetch or engine compilation. Its protocol client and fault tests
+retain the same strict warning policy. The optional `adapters/duckdb` project has an independent
+build directory and the same warnings-as-errors requirement. Windows source-build compatibility
+patches, their hashes and regressions live exclusively in that component; see its README.
+Rebuilding the core never rebuilds the engine. Deleting the optional adapter build directory does
+require rebuilding that separate component; a compiler change also requires fresh component objects.

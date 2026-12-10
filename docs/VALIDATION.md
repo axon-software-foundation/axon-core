@@ -297,3 +297,42 @@ cancellation remains covered by the existing native test, rather than simulated 
 The newly added duplicate-file and trailing-PRAGMA regressions fail against the unmodified
 baseline. Local results and OS/compiler boundaries for this delivery are recorded in its PR body;
 passing a local run does not establish Windows/macOS or future-commit acceptance.
+
+
+## External DuckDB component (unreleased)
+
+The core build has no DuckDB engine dependency. Its default suite adds `db.external_transport`
+and `cli.external_data_errors`, exercising missing-executable/schema/registry recovery and a
+test-only fault executable. Eleven transport groups cover tagged primitive/nested/binary/NUL
+values, malformed/deep inputs, PATH and Unicode/spaced paths, startup/protocol errors, SQL error
+recovery, concurrent response correlation, parent/local cancellation, forced termination, process
+death, malformed responses, diagnostic bounds and private-directory cleanup. These tests do not
+claim to execute SQL in DuckDB.
+
+Real acceptance requires a separately built/installed adapter and the optional root setting
+`AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE`. This registers `db.duckdb` (eleven C++ groups) and
+`cli.duckdb` (twelve Axon groups) against the real engine. SQLite's existing tests remain required.
+The default suite has 68 CTest entries; real-adapter integration adds two, for 70. Source SDK
+validity/patch tests belong only to the independent adapter project, never the base suite.
+
+The component's portable target extracts its own archive before checking its executable. The
+separate CI workflow runs real SQL acceptance with that extracted adapter. Normal core CI and
+base archive smoke checks remain engine-free, including asserted missing-dependency recovery.
+Native Windows and macOS evidence must come from their corresponding CI/user runs; local Linux
+checks do not establish cross-platform execution. No previously published binary is replaced.
+
+
+Local Linux verification for this delivery: GCC 16.2 Release configured/built cleanly with
+warnings-as-errors; the engine-free core suite passed 68/68, and the real integration suite passed
+70/70 using the separately packaged/extracted GCC 16.2 adapter. GCC 14.2 Release also passed
+70/70 with the independent real adapter. Eleven transport groups and all real SQL/Axon groups
+passed; three repeated runs of the focused transport/DuckDB tests passed. The moved source-patch
+harness passed all twelve cases against the pinned archive. A source-project configuration probe
+preserved literal LF options and their timestamp across unchanged reconfiguration.
+
+Both separate adapter extraction/version checks and base portable extraction/self-tests passed.
+The default core compile graph contained no DuckDB SDK/adapter sources, and the base archive
+contained no DuckDB engine libraries, executable or engine notices. The GCC 16.2 Linux Axon CLI
+was 3,213,752 bytes; the optional adapter was about 76 MB. These are native local measurements,
+not Windows/macOS sizes or a performance benchmark. Windows component/source-build and macOS
+runtime acceptance for this revision remain CI/user checks; no Windows binary was produced here.

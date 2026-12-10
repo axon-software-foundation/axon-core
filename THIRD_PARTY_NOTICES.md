@@ -98,5 +98,15 @@ system OpenSSL. Review exact dependencies and notices when changing this configu
 
 The core is fetched from the official amalgamation archive recorded in licenses/sqlite.txt and
 cmake/Sqlite.cmake. It is statically linked, built threadsafe with math functions and without loadable
-extensions. No SQLite CLI, shell or external SQLite DLL is included. DuckDB/PostgreSQL are not
-linked or implemented drivers in this change.
+extensions. No SQLite CLI, shell or external SQLite DLL is included. DuckDB and PostgreSQL are not linked into the base runtime.
+
+
+## Optional external DuckDB adapter
+
+The core does not fetch, link or redistribute the DuckDB engine. Only the independent project
+under `adapters/duckdb` links DuckDB 2.0.1 and its core_functions/JSON/Parquet components.
+Its separate install retains `adapters/duckdb/licenses/LICENSE` and the conservative upstream
+notice collection in `adapters/duckdb/licenses/UPSTREAM_NOTICES.txt`. Component provenance,
+SHA256 pins and reviewed source modifications are recorded in that project's cmake directory.
+See [the adapter build and licensing notes](adapters/duckdb/README.md). Installing Axon alone
+does not install this optional executable. No upstream code is presented as original Axon code.
