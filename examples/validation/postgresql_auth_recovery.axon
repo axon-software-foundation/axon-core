@@ -1,0 +1,29 @@
+# Run through tests/run_postgresql_acceptance.py. The harness supplies a valid
+# postgresql-config.json plus deliberate rejection cases in the working directory.
+flow AuthRecovery { debug=false timeout=60 }
+func require(ok,message) { if ok!=true { raise message } }
+main {
+    config=file->read("postgresql-config.json")
+    cases=file->read("postgresql-auth-recovery-configs.json")
+    require(db->validate(config),"Invalid PostgreSQL configuration")
+    require(typeof(cases)=="list" && cases.length()>0,"Run the acceptance harness to generate non-empty recovery cases")
+    held=db->connect(config)
+    backend=db->query(held,"SELECT pg_backend_pid() AS pid")[0]["pid"]
+    for item in cases {
+        rejected=false
+        observed="connection unexpectedly succeeded"
+        try { bad=db->connect(item["config"]) db->close(bad) }
+        catch err {
+            observed=err
+            rejected=err.find("SqlError: postgresql:")>=0
+        }
+        require(rejected,"Expected PostgreSQL rejection for "+item["label"]+"; observed: "+observed)
+        require(db->query(held,"SELECT pg_backend_pid() AS pid")[0]["pid"]==backend,"Existing session was lost after rejected connection")
+        recovered=db->connect(config)
+        require(db->query(recovered,"SELECT 42 AS value")[0]["value"]==42,"Valid connection did not recover")
+        db->close(recovered)
+        print("PASS PostgreSQL reject and recover: ",item["label"])
+    }
+    db->close(held)
+    print("PASS PostgreSQL authentication recovery")
+}

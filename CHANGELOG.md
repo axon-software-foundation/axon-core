@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the external PostgreSQL adapter alive when pre-authentication/OS diagnostics contain
+  non-UTF-8 bytes: escape unknown diagnostic bytes before protocol JSON publication. Preserve
+  valid UTF-8 and SQL data; add same-process protocol and real-service authentication recovery tests.
+
+
 ### Added
 
 - Optional external PostgreSQL adapter behind db->, with libpq 17+, standard endpoint/connection

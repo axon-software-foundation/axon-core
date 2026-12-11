@@ -367,3 +367,19 @@ PostgreSQL fixture gives 70; adding the two real DuckDB tests as well gives 72. 
 PostgreSQL component has two tests (version/protocol and lexical parameter validation). These
 counts do not count individual assertions. See the delivery validation record for what actually
 ran; Windows/Docker/macOS validation must not be inferred from Linux-only results.
+
+
+## PostgreSQL rejected-connection recovery regression
+
+The standalone component has four CTests. adapter.diagnostic_text preserves valid multilingual
+UTF-8, escapes unknown bytes/NUL and verifies JSON-safe publication. adapter.auth_diagnostics uses
+a test-only loopback PostgreSQL startup rejector: legacy/invalid diagnostic bytes and valid UTF-8
+must produce SQL error envelopes while the SAME adapter PID remains alive and serves subsequent
+requests. The unchanged pre-fix adapter fails this regression by exiting during JSON publication.
+
+Real-service acceptance additionally runs postgresql_auth_recovery.axon. It holds one valid session
+open, attempts an absent user/database and (under --scram-checks) an incorrect password, then checks
+the held backend PID and a fresh valid connection after each rejection. The native TLS/SCRAM and
+Docker SCRAM jobs run this automatically via run_postgresql_acceptance.py. Caller configuration
+names are removed only from isolated test copies. No production DB, user or connection is created.
+No core CTest count increases: these cases extend the existing managed/real-service harness.
