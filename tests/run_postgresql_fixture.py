@@ -90,23 +90,34 @@ def fixture(bin_dir: Path, tls: bool = False):
             with (data / 'postgresql.conf').open('a', encoding='utf-8') as out:
                 out.write("\nssl=on\nssl_cert_file='server.crt'\nssl_key_file='server.key'\n")
             config.update(host='localhost', hostaddr='127.0.0.1', sslmode='verify-full', sslrootcert=str(cert))
-        log = (root / 'server.log').open('w+', encoding='utf-8')
-        process = subprocess.Popen([str(postgres), '-D', str(data), '-h', '127.0.0.1',
-                                    '-p', str(port), '-k', '', '-F'],
-                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        log_path = root / 'server.log'
+        log = None
+        process = None
         try:
-            deadline = time.monotonic() + 20
-            while True:
-                if process.poll() is not None:
-                    log.seek(0)
-                    raise RuntimeError('PostgreSQL fixture exited:\n' + log.read())
-                try:
-                    with socket.create_connection(('127.0.0.1', port), timeout=.1):
-                        break
-                except OSError:
-                    if time.monotonic() >= deadline:
-                        raise RuntimeError('PostgreSQL fixture startup timed out')
-                    time.sleep(.05)
+            if os.name == 'nt':
+                # pg_ctl uses PostgreSQL's own restricted-token launcher on Windows.
+                # Direct postgres.exe inherits an elevated hosted-runner token and refuses it.
+                options = f'-h 127.0.0.1 -p {port} -k "" -F'
+                run([pg_ctl, '-D', data, '-l', log_path, '-w', '-t', '20',
+                     '-o', options, 'start'], stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, text=True)
+            else:
+                log = log_path.open('w+', encoding='utf-8')
+                process = subprocess.Popen([str(postgres), '-D', str(data), '-h', '127.0.0.1',
+                                            '-p', str(port), '-k', '', '-F'],
+                                           stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+                deadline = time.monotonic() + 20
+                while True:
+                    if process.poll() is not None:
+                        log.seek(0)
+                        raise RuntimeError('PostgreSQL fixture exited:\n' + log.read())
+                    try:
+                        with socket.create_connection(('127.0.0.1', port), timeout=.1):
+                            break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise RuntimeError('PostgreSQL fixture startup timed out')
+                        time.sleep(.05)
             config_file = root / 'postgresql-config.json'
             config_file.write_text(json.dumps(config), encoding='utf-8')
             env = os.environ.copy()
@@ -114,15 +125,23 @@ def fixture(bin_dir: Path, tls: bool = False):
             env['AXON_POSTGRESQL_TEST_CONFIG'] = str(config_file)
             yield config_file, env
         finally:
-            if process.poll() is None:
-                subprocess.run([str(pg_ctl), '-D', str(data), '-m', 'fast', '-w', 'stop'],
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
-            log.close()
+            owned_running = (process is not None and process.poll() is None) or (
+                process is None and (data / 'postmaster.pid').exists())
+            if owned_running:
+                stopped = subprocess.run([str(pg_ctl), '-D', str(data), '-m', 'fast',
+                                          '-t', '10', '-w', 'stop'], stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT, timeout=15)
+                if process is None and stopped.returncode:
+                    run([pg_ctl, '-D', data, '-m', 'immediate', '-t', '10', '-w', 'stop'],
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
+            if process is not None:
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+            if log is not None:
+                log.close()
 
 
 def main():
