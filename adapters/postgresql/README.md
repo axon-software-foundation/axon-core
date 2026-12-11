@@ -28,10 +28,12 @@ From the repository root, Git Bash:
 
 ```bash
 export PATH="/c/msys64/ucrt64/bin:$PATH"
+export AXON_PYTHON="$(python -c 'import sys; print(sys.executable)' | tr -d '\r')"
 cmake -S adapters/postgresql -B build-postgresql-adapter -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
   -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe \
   -DPostgreSQL_ROOT=C:/msys64/ucrt64 \
+  -DPython3_EXECUTABLE="$AXON_PYTHON" \
   -DAXON_WARNINGS_AS_ERRORS=ON
 cmake --build build-postgresql-adapter --config Release --parallel 4
 ctest --test-dir build-postgresql-adapter -C Release --output-on-failure
@@ -103,3 +105,21 @@ Primary references:
 - https://www.postgresql.org/docs/17/libpq-exec.html
 - https://github.com/postgres/postgres/blob/REL_17_STABLE/COPYRIGHT
 - https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-postgresql
+
+
+## Authentication diagnostics and test dependencies
+
+With BUILD_TESTING=ON, Python 3.9+ is required for a protocol-only localized-error regression;
+it is not an adapter/runtime dependency. The standalone suite now has four CTests: version,
+parameter scanning, diagnostic text and rejected-startup protocol recovery. The final test uses
+a loopback fixture that only returns controlled pre-authentication ErrorResponse packets. It
+cannot prove real authentication or SQL support; those remain the real-service acceptance tests.
+
+Pre-authentication/OS error bytes may not be valid UTF-8. Error envelopes preserve valid UTF-8
+and escape unknown bytes as literal \xHH text instead of terminating JSON publication. No SQL
+value, row or user document is normalized this way. The original SqlError category is retained.
+
+After changing adapter sources/headers, rebuild the component and run adapter_portable again;
+then select the newly extracted executable. Rebuilding only the core does not update an adapter
+binary. The complete root build is in docs/POSTGRESQL.md; DuckDB's independent build is documented
+in adapters/duckdb/README.md and remains optional for PostgreSQL.

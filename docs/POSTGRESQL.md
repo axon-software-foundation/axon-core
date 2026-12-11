@@ -226,3 +226,35 @@ independent MSVC PostgreSQL 18.7 server. That server-build incident remains unre
 removed or marked successful because of it. A separate intermittent protocol-frame read failure
 was then observed while retrieving a rejected connection, and motivated the native Windows reader.
 The local client SDK and libpq remain external and continue building the same adapter.
+
+
+## Rejected authentication and continued execution
+
+A rejected connection must raise a catchable SqlError without terminating the adapter or losing
+already-open sessions. The acceptance harness now includes an absent role, an absent database,
+and, when --scram-checks is explicitly selected, an incorrect password. Each is followed by a query
+on a held session (its backend PID must remain unchanged) and a newly opened successful connection.
+These checks are implemented in examples/validation/postgresql_auth_recovery.axon. Its test-case
+JSON is generated in the harness's isolated directory; do not run it with a missing/empty cases file.
+
+Run against a dedicated local service, after building both component and core as above:
+
+```bash
+"$AXON_PYTHON" tests/run_postgresql_acceptance.py \
+  --axon ./build-postgresql/axon.exe --adapter "$AXON_POSTGRESQL_ADAPTER" \
+  --cpp-tests ./build-postgresql/axon_test_postgresql.exe \
+  --config ./postgresql-config.json --repeat 3 --scram-checks
+```
+
+Use --scram-checks only when the selected service requires password authentication. A trust policy
+can accept an incorrect password; the harness must not label that as password-rejection coverage.
+The owned native and Docker SCRAM fixtures select this check automatically. Application connection
+names are removed from harness-owned copies, allowing independent test sessions without changing
+the caller's configuration file or the production name-registry contract.
+
+An actual defect was reproduced by sending a non-UTF-8 pre-authentication error to the previous
+adapter: JSON serialization failed and the adapter exited. Diagnostic envelopes now retain valid
+UTF-8 and escape each unknown byte as literal \xHH (for example \xF3), without guessing a locale or
+changing SQL values. This is covered by controlled protocol-only tests plus real-service recovery.
+A protocol fixture is not a substitute for live authentication acceptance. Localized error wording
+is diagnostic text, not a stable machine-readable API.

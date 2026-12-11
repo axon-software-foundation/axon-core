@@ -90,3 +90,9 @@ Ollama/llama3.2 call. Both source and portable layouts include the runner and ex
   directory, or use tests/run_postgresql_acceptance.py with a profile and external adapter.
 - validation/postgresql_connection_errors.axon: generated negative profiles from the real-service
   harness. Native TLS/SCRAM and Docker helpers own disposable fixtures only when explicitly run.
+
+
+- validation/postgresql_auth_recovery.axon: rejected user/database/password followed by successful
+  use of an existing and a new connection in the same execution. Run through
+  tests/run_postgresql_acceptance.py, which creates the isolated case files from your test profile.
+  Password-rejection coverage requires --scram-checks and an actual password-authenticated service.

@@ -1,4 +1,5 @@
 #include "data_wire.h"
+#include "diagnostic_text.h"
 #include "native_driver.h"
 #include "process_arguments.h"
 #include <condition_variable>
@@ -66,11 +67,11 @@ class Server {
       } catch (const ExecutionInterrupted &error) {
         response.dict["ok"] = V::from(false);
         response.dict["kind"] = str("interrupted");
-        response.dict["error"] = str(error.what());
+        response.dict["error"] = str(axon::postgresql::diagnostic_text(error.what()));
       } catch (const std::exception &error) {
         response.dict["ok"] = V::from(false);
         response.dict["kind"] = str("sql");
-        response.dict["error"] = str(error.what());
+        response.dict["error"] = str(axon::postgresql::diagnostic_text(error.what()));
       }
       try {
         write(root / ("response-" + task.id + ".json"), response);

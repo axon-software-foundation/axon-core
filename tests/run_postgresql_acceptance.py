@@ -41,6 +41,8 @@ def main():
     if not isinstance(config, dict) or config.get('driver') != 'postgresql':
         parser.error('--config must contain a PostgreSQL connection dictionary')
     config['executable'] = str(adapter)
+    # Test copies use independent sessions; do not consume an application-provided name.
+    config.pop('name', None)
     env = os.environ.copy()
     env['AXON_POSTGRESQL_ADAPTER'] = str(adapter)
     with tempfile.TemporaryDirectory(prefix='axon PostgreSQL acceptance ') as folder:
@@ -70,8 +72,13 @@ def main():
                 raise RuntimeError('Connection-string environment acceptance did not complete')
             path.write_text(json.dumps(config), encoding='utf-8')
         cases = []
+        recovery_cases = []
+        missing_role = dict(config, user='axon_role_deliberately_missing_3f4c851')
+        cases.append({'label': 'missing user', 'config': missing_role})
+        recovery_cases.append(cases[-1])
         missing = dict(config, database='axon_database_deliberately_missing_741bec')
         cases.append({'label': 'missing database', 'config': missing})
+        recovery_cases.append(cases[-1])
         missing_secret = dict(config, password_env='AXON_POSTGRES_SECRET_DELIBERATELY_MISSING')
         missing_secret.pop('password', None)
         env.pop('AXON_POSTGRES_SECRET_DELIBERATELY_MISSING', None)
@@ -81,6 +88,7 @@ def main():
             bad.pop('password', None)
             env['AXON_POSTGRES_BAD_PASSWORD'] = 'deliberately-invalid-fixture-password'
             cases.append({'label': 'rejected credentials', 'config': bad})
+            recovery_cases.append(cases[-1])
         if config.get('sslmode') == 'verify-full' and config.get('sslrootcert'):
             cases.append({'label': 'untrusted or missing certificate authority',
                           'config': dict(config, sslrootcert=str(work / 'missing-ca.crt'))})
@@ -95,6 +103,14 @@ def main():
             output = execute([axon, 'run', source / 'examples/validation/postgresql_connection_errors.axon'], env=env, cwd=work)
             if 'PASS PostgreSQL connection error acceptance' not in output:
                 raise RuntimeError('Connection-error acceptance did not complete')
+        (work / 'postgresql-auth-recovery-configs.json').write_text(json.dumps(recovery_cases), encoding='utf-8')
+        for repeat in range(args.repeat):
+            print(f'PostgreSQL rejected-connection recovery {repeat + 1}/{args.repeat}', flush=True)
+            output = execute([axon, 'run', source / 'examples/validation/postgresql_auth_recovery.axon'], env=env, cwd=work)
+            if 'PASS PostgreSQL authentication recovery' not in output:
+                raise RuntimeError('Authentication recovery acceptance did not complete')
+        if not args.scram_checks:
+            print('SKIP wrong-password recovery: use --scram-checks only with a server requiring password authentication')
     print('PASS real PostgreSQL harness: isolated working directory and explicit external resources')
     return 0
 
