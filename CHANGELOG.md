@@ -4,6 +4,16 @@
 
 ### Added
 
+- Optional external PostgreSQL adapter behind db->, with libpq 17+, standard endpoint/connection
+  strings, explicit secrets/TLS, typed rows, positional parameters, transactions/savepoints,
+  asynchronous cancellation and real service/TLS acceptance. No PostgreSQL client/server is
+  linked or bundled in the base core; external client runtime and service prerequisites are explicit.
+- Shared external-service documentation policy, including owner responsibilities for deployment,
+  credentials, networking and future MongoDB integration. Native/Docker test fixtures are explicit
+  acceptance tools and do not become runtime service installers.
+
+### Added
+
 - Standard `db->` facade, shared SQL connection registry and driver capabilities, preserving
   `sql->` and `storage->query` compatibility and native SQLite behavior.
 - Optional DuckDB connections through the separately installed `axon-db-duckdb` executable.

@@ -278,7 +278,7 @@ boundaries are not certified by the example. Inspect the implementation before r
 | OCR (Tesseract) | `ocr->installed()`, `languages()`, `read(path, language="eng")` | Tesseract and language data are external. Local Linux success/failure checks passed; no complete CI OCR integration matrix |
 | Shell | `shell { ... }`, `shell->exec(command)`, `shell.stdout`, `shell.exitcode` | Independent cancellable process; structured __result__ with stdout/stderr/exit_code; host shell dialect |
 | Python | `python { ... }` | Explicit [name=value] inputs, return, typed __result__; fresh external Python process; see PYTHON_INTEROP.md |
-| Databases / SQL | `db->connect/query/execute/script/capabilities`, compatible `sql->` aliases | Embedded SQLite, optional external DuckDB adapter; see DATABASES.md and INTEROP.md |
+| Databases / SQL | `db->connect/query/execute/script/capabilities`, compatible `sql->` aliases | Embedded SQLite, optional external DuckDB/PostgreSQL adapters; see DATABASES.md and INTEROP.md |
 | Storage alias | `storage->query(db, statement, params, options)` | SQL query alias; no implicit connection or additional drivers |
 | Whisper | `whisper->transcribe(...)` | Stub returning an empty string; no working transcription integration |
 | HTTP/HTTPS | `http->get/post/json` | Public module in the working tree; verified TLS, structured responses and limits; see HTTP_STATUS.md |
@@ -355,5 +355,25 @@ main {
     if rows[0]["answer"]!=42 { raise "Database result" }
     if sql->is_open(connection)!=true { raise "Alias compatibility" }
     db->close(connection)
+}
+```
+
+
+## External PostgreSQL service configuration (unreleased source)
+
+The operator provisions the server, database/account, network and TLS. pgAdmin is a client;
+no service is installed or started by a declaration. The optional adapter and its libpq client
+runtime stay outside the core. See [POSTGRESQL.md](POSTGRESQL.md) and
+[EXTERNAL_SERVICES.md](EXTERNAL_SERVICES.md). This pure example runs without those dependencies.
+
+<!-- axon-check: run -->
+```axon
+flow Service {
+    debug=false
+    database={"primary":{"driver":"postgresql","database":"application","host":"127.0.0.1","port":5432,"sslmode":"verify-full","password_env":"AXON_POSTGRES_PASSWORD"}}
+}
+main {
+    if db->validate(Service.database["primary"])!=true { raise "Invalid configuration" }
+    print("Configuration validated; connect explicitly after provisioning the service")
 }
 ```

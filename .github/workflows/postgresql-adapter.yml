@@ -1,0 +1,150 @@
+name: External PostgreSQL adapter
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'adapters/postgresql/**'
+      - 'runtime/**'
+      - 'tests/**'
+      - 'examples/validation/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - '.github/workflows/postgresql-adapter.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'adapters/postgresql/**'
+      - 'runtime/**'
+      - 'tests/**'
+      - 'examples/validation/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - '.github/workflows/postgresql-adapter.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-postgresql-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: External PostgreSQL / Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install independent client SDK and fixture tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libcurl4-openssl-dev libssl-dev python3 curl ca-certificates postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev postgresql-17
+      - name: Build and package separate client adapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S adapters/postgresql -B build-postgresql-adapter -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DAXON_WARNINGS_AS_ERRORS=ON
+          cmake --build build-postgresql-adapter --config Release --parallel 4
+          ctest --test-dir build-postgresql-adapter -C Release --output-on-failure
+          cmake --build build-postgresql-adapter --config Release --target adapter_portable
+      - name: Full core suite and owned TLS SCRAM service
+        shell: bash
+        run: |
+          set -euo pipefail
+          adapter=$(find "$PWD/build-postgresql-adapter/adapter-extracted" -type f -path '*/bin/axon-db-postgresql' -print -quit)
+          test -n "$adapter"
+          cmake -S . -B build-postgresql-integration -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DAXON_WARNINGS_AS_ERRORS=ON -DAXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE="$adapter" -DAXON_POSTGRESQL_SERVER_BIN=/usr/lib/postgresql/17/bin
+          cmake --build build-postgresql-integration --config Release --parallel 4
+          ctest --test-dir build-postgresql-integration -C Release --output-on-failure
+      - name: Real PostgreSQL Docker deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          adapter=$(find "$PWD/build-postgresql-adapter/adapter-extracted" -type f -path '*/bin/axon-db-postgresql' -print -quit)
+          test -n "$adapter"
+          python3 tests/run_postgresql_docker.py --axon ./build-postgresql-integration/axon --adapter "$adapter" --cpp-tests ./build-postgresql-integration/axon_test_postgresql --repeat 2
+      - name: Upload separate adapter candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgresql-adapter-linux-${{ github.sha }}
+          path: build-postgresql-adapter/dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgresql-linux-logs-${{ github.run_id }}
+          path: |
+            build-postgresql-integration/Testing/Temporary/
+            build-postgresql-adapter/Testing/Temporary/
+          if-no-files-found: warn
+
+  windows:
+    name: External PostgreSQL / Windows UCRT64
+    runs-on: windows-2025
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-postgresql
+      - name: Build and package separate client adapter
+        run: |
+          set -euo pipefail
+          cmake -S adapters/postgresql -B build-postgresql-adapter -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER=g++ -DPostgreSQL_ROOT="$(cygpath -m /ucrt64)" -DAXON_WARNINGS_AS_ERRORS=ON
+          cmake --build build-postgresql-adapter --config Release --parallel 4
+          ctest --test-dir build-postgresql-adapter -C Release --output-on-failure
+          cmake --build build-postgresql-adapter --config Release --target adapter_portable
+      - name: Full core suite and owned TLS SCRAM service
+        run: |
+          set -euo pipefail
+          adapter=$(find "$PWD/build-postgresql-adapter/adapter-extracted" -type f -path '*/bin/axon-db-postgresql.exe' -print -quit)
+          test -n "$adapter"
+          adapter=$(cygpath -m "$adapter")
+          test -n "${PGBIN:-}"
+          pg_bin=$(cygpath -m "$PGBIN")
+          test -f "$pg_bin/postgres.exe"
+          "$pg_bin/postgres.exe" --version
+          cmake -S . -B build-postgresql-integration -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DAXON_STATIC_RUNTIME=ON -DAXON_WARNINGS_AS_ERRORS=ON -DAXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE="$adapter" -DAXON_POSTGRESQL_SERVER_BIN="$pg_bin" -DOPENSSL_ROOT_DIR="$(cygpath -m /ucrt64)"
+          cmake --build build-postgresql-integration --config Release --parallel 4
+          ctest --test-dir build-postgresql-integration -C Release --output-on-failure
+      - name: Upload separate adapter candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgresql-adapter-windows-${{ github.sha }}
+          path: build-postgresql-adapter/dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgresql-windows-logs-${{ github.run_id }}
+          path: |
+            build-postgresql-integration/Testing/Temporary/
+            build-postgresql-adapter/Testing/Temporary/
+          if-no-files-found: warn

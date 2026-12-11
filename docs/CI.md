@@ -88,3 +88,35 @@ are not automatically attached to releases or installed into the core. Component
 job names: assess them before merging this feature. Existing protected-branch check names remain
 unchanged. The workflow uses path filters; do not require a path-filtered check for every unrelated
 PR unless repository policy also supplies an always-running gate.
+
+
+## Optional PostgreSQL service integration
+
+`postgresql-adapter.yml` independently builds/packages the optional client adapter on Linux and
+Windows UCRT64. libpq 17+ is a client SDK/runtime prerequisite for that component; the base
+Axon workflow does not acquire or link it. The archive keeps libpq and server programs external.
+Linux obtains PostgreSQL packages from the official PGDG APT repository; Windows uses the UCRT64 SDK.
+
+Each job runs the full core suite with the extracted adapter and an explicitly owned temporary
+PostgreSQL cluster, SCRAM credentials and generated verified TLS. The harness tests valid
+connections, refused endpoints, missing databases/secrets, rejected passwords, CA trust and TLS
+hostnames. Linux additionally targets a disposable Docker deployment. Fixture tools never change
+or stop an existing service. No Docker or PostgreSQL server becomes a normal runtime dependency
+of Axon. Adapter candidates are uploaded separately; neither workflow publishes a release.
+
+The native Windows and Docker jobs must pass on the actual PR before acceptance. Their presence
+in this workflow is not evidence that they ran in the development environment. See POSTGRESQL.md,
+EXTERNAL_SERVICES.md and VALIDATION.md for scope and operator responsibilities.
+
+
+### Windows PostgreSQL server selection
+
+The PostgreSQL component job uses windows-2025 and its PGBIN-provided independent server for the
+owned fixture. UCRT64 still supplies the compiler and libpq SDK/runtime. This separates server and
+client toolchains and avoids using the UCRT64 PostgreSQL 19.0 server build that crashed during the
+maintainer's extended-query rejection test. The full SQL rejection test remains enabled. The runner
+must provide the configured server tools; absence is a job failure, never a silent skip/fallback.
+
+The general external-transport test adds byte-exact multiline frames and Windows sharing-lock and
+parent-budget regressions. Its fake protocol worker remains test-only; real PostgreSQL acceptance
+continues to use an actual server. No workflow result is claimed until its PR job has run.

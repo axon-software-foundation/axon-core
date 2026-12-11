@@ -84,3 +84,6 @@ tmp/
 # User Python module caches
 __pycache__/
 *.pyc
+
+# Local external-service configuration (credentials/endpoints are user-managed)
+/postgresql-config.json

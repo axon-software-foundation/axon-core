@@ -141,3 +141,9 @@ External Python supports explicit multiline inputs, typed returns and an indepen
 block. See [Python interoperability](../docs/PYTHON_INTEROP.md) and the runnable
 [acceptance example](../examples/validation/python_interop.axon). Python and its packages are supplied
 by the user; native Axon/SQLite execution does not depend on Python.
+
+
+PostgreSQL service connections are available in unreleased source through an optional external
+adapter; see [PostgreSQL](docs/POSTGRESQL.md). Operators provision their own databases/services,
+credentials, network and TLS. This applies to all connectors, including future MongoDB support:
+see [external-service responsibilities](docs/EXTERNAL_SERVICES.md). The core does not install them.

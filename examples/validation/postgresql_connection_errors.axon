@@ -1,0 +1,20 @@
+# The real-service harness generates these negative configurations.
+# Each case must pass pure validation and then fail while connecting.
+main {
+    cases=file->read("postgresql-negative-configs.json")
+    for item in cases {
+        if db->validate(item["config"])!=true { raise "Negative connection case has an invalid schema" }
+        rejected=false
+        observed="connection unexpectedly succeeded"
+        try { connection=db->connect(item["config"]) db->close(connection) }
+        catch err {
+            observed=err
+            rejected=err.find("SqlError: postgresql:")>=0
+        }
+        if rejected!=true {
+            raise "Expected PostgreSQL connection rejection: "+item["label"]+"; observed: "+observed
+        }
+        print("PASS connection failure: ",item["label"])
+    }
+    print("PASS PostgreSQL connection error acceptance")
+}

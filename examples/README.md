@@ -80,3 +80,13 @@ Ollama/llama3.2 call. Both source and portable layouts include the runner and ex
   adapter: types/bytes/exact numbers, parameters, transactions/ownership, deadlines/recovery,
   local CSV/Parquet, aggregation/ranking, persistence/readonly, raw SQL and cleanup. Configure
   `AXON_DUCKDB_ADAPTER` or PATH first. No Python runtime or model is needed.
+
+
+- validation/postgresql_config.axon: pure external-service schema checks and missing-adapter/name
+  recovery without an installed PostgreSQL service.
+- validation/postgresql.axon: ten groups against a real operator-managed service, with TEMP tables,
+  typed parameters/results, savepoints/owner cleanup, independent parallel sessions, limits and
+  cancellation. Copy an explicit connection profile to postgresql-config.json in the working
+  directory, or use tests/run_postgresql_acceptance.py with a profile and external adapter.
+- validation/postgresql_connection_errors.axon: generated negative profiles from the real-service
+  harness. Native TLS/SCRAM and Docker helpers own disposable fixtures only when explicitly run.

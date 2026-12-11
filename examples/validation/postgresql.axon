@@ -1,0 +1,109 @@
+# Run against a user-managed PostgreSQL service using postgresql-config.json in cwd.
+# The config can reference password_env/connection_string_env; do not commit credentials.
+# Uses session-local TEMP tables only; close removes them automatically.
+flow Service {
+    debug=false
+    timeout=60
+    database={"reference":{"driver":"postgresql","database":"example","host":"127.0.0.1","port":5432,"sslmode":"verify-full"}}
+}
+func assert_ok(ok,message) { if ok != true { raise message } }
+func independent(config,value) {
+    db=db->connect(config)
+    db->execute(db,"CREATE TEMP TABLE independent(value integer)")
+    db->execute(db,"INSERT INTO independent VALUES($1)",[value])
+    total=db->query(db,"SELECT sum(value) AS total FROM independent")[0]["total"]
+    db->close(db)
+    return total
+}
+func denied(db) {
+    rejected=false
+    try { db->query(db,"SELECT * FROM samples") } catch err { rejected=err.find("owned by another")>=0 }
+    return rejected
+}
+func unfinished(db) {
+    db->begin(db)
+    db->execute(db,"INSERT INTO samples VALUES(999,'pending')")
+    return true
+}
+main {
+    config=file->read("postgresql-config.json")
+    assert_ok(db->validate(config),"Invalid PostgreSQL test configuration")
+    connection=db->connect(config)
+    capabilities=db->capabilities(connection)
+    assert_ok(capabilities["driver"]=="postgresql" && capabilities["execution"]=="external_process" && capabilities["savepoints"],"PostgreSQL capabilities")
+    print("Connected database: ",db->query(connection,"SELECT current_database() AS name")[0]["name"])
+    print("PASS 01: user-managed service, pure configuration and real connection")
+
+    db->execute(connection,"CREATE TEMP TABLE samples(value integer UNIQUE,label text)")
+    payload="x'); DROP TABLE samples; --"
+    inserted=db->execute(connection,"INSERT INTO samples VALUES($1,$2) RETURNING value",[7,payload])
+    assert_ok(inserted["rows"][0]["value"]==7 && inserted["last_insert_id"]==null,"RETURNING metadata")
+    assert_ok(db->query(connection,"SELECT label FROM samples")[0]["label"]==payload,"Bound data was executed")
+    print("PASS 02: positional bindings, injection isolation and RETURNING")
+
+    typed=db->query(connection,"SELECT true AS flag,NULL AS missing,9223372036854775807::bigint AS large,-1.2300::numeric(18,4) AS price,'{\"items\":[1,2]}'::jsonb AS payload,DATE '2026-12-10' AS day")[0]
+    assert_ok(typed["flag"] && typed["missing"]==null,"Boolean/null conversion")
+    assert_ok(typed["large"]=="9223372036854775807" && typed["price"]=="-1.2300","Exact numeric output")
+    assert_ok(json->parse(typed["payload"])["items"][1]==2,"Explicit JSON conversion")
+    print("PASS 03: typed values, exact numerics, JSON and date text")
+
+    sqlite=db->connect({"driver":"sqlite","database":":memory:"})
+    binary=sql->query(sqlite,"SELECT X'00FF10' AS binary")[0]["binary"]
+    assert_ok(db->query(connection,"SELECT encode($1,'hex') AS encoded",[binary])[0]["encoded"]=="00ff10","Binary parameter")
+    db->close(sqlite)
+    print("PASS 04: binary transfer and independent SQLite compatibility")
+
+    db->begin(connection)
+    db->execute(connection,"INSERT INTO samples VALUES(8,'committed')")
+    db->commit(connection)
+    db->begin(connection)
+    rejected=false
+    try { db->execute(connection,"INSERT INTO samples VALUES(7,'duplicate')") } catch err { rejected=err.find("23505")>=0 }
+    assert_ok(rejected,"Constraint error was not reported")
+    rejected=false
+    try { db->commit(connection) } catch err { rejected=err.find("rollback required")>=0 }
+    assert_ok(rejected,"Failed transaction must require rollback")
+    db->rollback(connection)
+    assert_ok(db->query(connection,"SELECT count(*) AS total FROM samples")[0]["total"]==2,"Commit/rollback data boundary")
+    print("PASS 05: transactions, SQLSTATE and aborted-transaction recovery")
+
+    db->begin(connection)
+    db->execute(connection,"SAVEPOINT keep")
+    db->execute(connection,"INSERT INTO samples VALUES(9,'savepoint')")
+    db->execute(connection,"ROLLBACK TO keep")
+    parallel { blocked=denied(connection) separate=independent(config,42) }
+    assert_ok(blocked && separate==42,"Branch ownership or session isolation")
+    db->rollback(connection)
+    parallel { pending=unfinished(connection) }
+    assert_ok(pending && db->query(connection,"SELECT count(*) AS total FROM samples")[0]["total"]==2,"Unfinished branch cleanup")
+    print("PASS 06: savepoints, branch ownership and unfinished transaction cleanup")
+
+    parallel { left=independent(config,10) right=independent(config,20) }
+    assert_ok(left+right==30,"Independent parallel sessions")
+    print("PASS 07: concurrent independent service connections")
+
+    for options in [{"max_rows":1},{"max_bytes":4}] {
+        rejected=false
+        try { db->query(connection,"SELECT value,label FROM samples",[],options) } catch err { rejected=err.find("limit")>=0 }
+        assert_ok(rejected,"Query result limit was ignored")
+        assert_ok(db->query(connection,"SELECT 42 AS answer")[0]["answer"]==42,"Result-limit recovery")
+    }
+    rejected=false
+    try { db->query(connection,"SELECT pg_sleep(5)",[],{"timeout":0.05}) } catch err { rejected=err.find("TimeoutError:")>=0 }
+    assert_ok(rejected && db->query(connection,"SELECT 42 AS answer")[0]["answer"]==42,"Deadline/cancellation recovery")
+    print("PASS 08: streaming limits, deadline and clean subsequent query")
+
+    result=db->script(connection,"SELECT 1 AS first; SELECT 2 AS second;")
+    assert_ok(result[0]["rows"][0]["first"]==1 && result[1]["rows"][0]["second"]==2,"Ordered script results")
+    rejected=false
+    try { db->execute(connection,"DELETE FROM samples; SELECT 1") } catch err { rejected=true }
+    assert_ok(rejected && db->query(connection,"SELECT count(*) AS total FROM samples")[0]["total"]==2,"Statement guard changed data")
+    print("PASS 09: script results and single-statement safety")
+
+    sql->use(connection)
+    sql { SELECT 42 AS answer }
+    assert_ok(__result__[0]["answer"]==42,"Raw SQL interoperability")
+    assert_ok(db->close(connection) && db->is_open(connection)==false,"Explicit connection cleanup")
+    print("PASS 10: raw SQL and cleanup of all session-local tables")
+    print("PASS PostgreSQL service acceptance")
+}

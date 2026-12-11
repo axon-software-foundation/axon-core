@@ -205,6 +205,38 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME db.external_transport COMMAND axon_test_external_data $<TARGET_FILE:axon_fake_data_adapter>)
     set_tests_properties(db.external_transport PROPERTIES TIMEOUT 40)
+    set(AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE "" CACHE FILEPATH "External PostgreSQL adapter for real service acceptance")
+    set(AXON_POSTGRESQL_TEST_CONFIG "" CACHE FILEPATH "JSON connection configuration for the user's test database")
+    set(AXON_POSTGRESQL_SERVER_BIN "" CACHE PATH "Optional PostgreSQL initdb/postgres/pg_ctl tools for an isolated TLS fixture")
+    if(AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE)
+        add_executable(axon_test_postgresql tests/test_postgresql.cpp)
+        target_link_libraries(axon_test_postgresql PRIVATE axon_sql)
+    endif()
+    if(AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE AND AXON_POSTGRESQL_SERVER_BIN)
+        add_test(NAME postgresql.managed COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_postgresql_fixture.py" --server-bin "${AXON_POSTGRESQL_SERVER_BIN}" --tls --
+            "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_postgresql_acceptance.py"
+            --axon $<TARGET_FILE:axon> --adapter "${AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE}"
+            --config "{config}" --cpp-tests $<TARGET_FILE:axon_test_postgresql> --scram-checks)
+        # Regression: an unrelated application's stale OpenSSL configuration must
+        # not control the disposable fixture's generated certificate.
+        set_tests_properties(postgresql.managed PROPERTIES TIMEOUT 150
+            ENVIRONMENT "OPENSSL_CONF=${CMAKE_CURRENT_BINARY_DIR}/postgresql-fixture-deliberately-missing/openssl.cnf")
+    endif()
+    if(AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE AND AXON_POSTGRESQL_TEST_CONFIG)
+        add_test(NAME db.postgresql COMMAND "${CMAKE_COMMAND}" -E env
+            "AXON_POSTGRESQL_ADAPTER=${AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE}"
+            "AXON_POSTGRESQL_TEST_CONFIG=${AXON_POSTGRESQL_TEST_CONFIG}" $<TARGET_FILE:axon_test_postgresql>)
+        set_tests_properties(db.postgresql PROPERTIES TIMEOUT 60)
+        add_test(NAME cli.postgresql COMMAND "${CMAKE_COMMAND}" -E env
+            "AXON_POSTGRESQL_ADAPTER=${AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE}"
+            "${CMAKE_COMMAND}" "-DAXON_EXE=$<TARGET_FILE:axon>" "-DEXIT_EXE=$<TARGET_FILE:axon_test_exit>"
+            "-DTEST_CASE=postgresql" "-DPG_CONFIG=${AXON_POSTGRESQL_TEST_CONFIG}"
+            "-DWORK_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli-cases"
+            "-DVALIDATION_DIR=${CMAKE_CURRENT_SOURCE_DIR}/examples/validation"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.cmake")
+        set_tests_properties(cli.postgresql PROPERTIES TIMEOUT 60)
+    endif()
     add_test(NAME sql.native COMMAND axon_test_sql)
     set_tests_properties(sql.native PROPERTIES TIMEOUT 30)
     foreach(case_name registry_type alias_type empty_alias missing_driver missing_database legacy_flat_config option_type unsupported_driver
@@ -247,7 +279,7 @@ if(BUILD_TESTING)
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
             uncaught_raise function_raise caught_raise division_zero logical_short_circuit native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status
-            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors)
+            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors postgresql_config)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}
                 "-DAXON_EXE=$<TARGET_FILE:axon>"
@@ -292,7 +324,7 @@ install(TARGETS axon axon_test_runtime axon_test_interp DESTINATION bin)
 install(DIRECTORY runtime/include/ runtime/interfaces/ DESTINATION include/axon)
 install(FILES LICENSE VERSION THIRD_PARTY_NOTICES.md DESTINATION share/axon)
 install(DIRECTORY licenses/ DESTINATION share/axon/licenses)
-install(FILES docs/LANGUAGE.md docs/MODULES.md docs/EXECUTION_CONTROL.md docs/PARALLEL.md DESTINATION share/axon/docs)
+install(FILES docs/LANGUAGE.md docs/MODULES.md docs/EXECUTION_CONTROL.md docs/PARALLEL.md docs/DATABASES.md docs/POSTGRESQL.md docs/EXTERNAL_SERVICES.md DESTINATION share/axon/docs)
 install(DIRECTORY examples/ DESTINATION share/axon/examples)
 # Portable packages use a curated payload and validate the extracted archive.
 include(cmake/Portable.cmake)
