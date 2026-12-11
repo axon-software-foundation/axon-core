@@ -98,9 +98,21 @@ def fixture(bin_dir: Path, tls: bool = False):
                 # pg_ctl uses PostgreSQL's own restricted-token launcher on Windows.
                 # Direct postgres.exe inherits an elevated hosted-runner token and refuses it.
                 options = f'-h 127.0.0.1 -p {port} -k "" -F'
-                run([pg_ctl, '-D', data, '-l', log_path, '-w', '-t', '20',
-                     '-o', options, 'start'], stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT, text=True)
+                # A detached server can inherit a pipe handle through pg_ctl on
+                # Windows. communicate() then waits for EOF until the server stops.
+                # Use a regular file: wait only for pg_ctl, not its descendants' pipes.
+                ctl_log = root / 'pg-ctl-start.log'
+                with ctl_log.open('wb') as ctl_output:
+                    try:
+                        run([pg_ctl, '-D', data, '-l', log_path, '-w', '-t', '20',
+                             '-o', options, 'start'], stdin=subprocess.DEVNULL,
+                            stdout=ctl_output, stderr=subprocess.STDOUT, timeout=30)
+                    except BaseException:
+                        ctl_output.flush()
+                        print(ctl_log.read_text(encoding='utf-8', errors='replace'),
+                              file=sys.stderr, flush=True)
+                        server_diagnostics(root / 'postgresql-config.json')
+                        raise
             else:
                 log = log_path.open('w+', encoding='utf-8')
                 process = subprocess.Popen([str(postgres), '-D', str(data), '-h', '127.0.0.1',
@@ -128,12 +140,14 @@ def fixture(bin_dir: Path, tls: bool = False):
             owned_running = (process is not None and process.poll() is None) or (
                 process is None and (data / 'postmaster.pid').exists())
             if owned_running:
-                stopped = subprocess.run([str(pg_ctl), '-D', str(data), '-m', 'fast',
-                                          '-t', '10', '-w', 'stop'], stdout=subprocess.PIPE,
-                                         stderr=subprocess.STDOUT, timeout=15)
-                if process is None and stopped.returncode:
-                    run([pg_ctl, '-D', data, '-m', 'immediate', '-t', '10', '-w', 'stop'],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
+                with (root / 'pg-ctl-stop.log').open('wb') as ctl_output:
+                    stopped = subprocess.run([str(pg_ctl), '-D', str(data), '-m', 'fast',
+                                              '-t', '10', '-w', 'stop'], stdin=subprocess.DEVNULL,
+                                             stdout=ctl_output, stderr=subprocess.STDOUT, timeout=15)
+                    if process is None and stopped.returncode:
+                        run([pg_ctl, '-D', data, '-m', 'immediate', '-t', '10', '-w', 'stop'],
+                            stdin=subprocess.DEVNULL, stdout=ctl_output,
+                            stderr=subprocess.STDOUT, timeout=15)
             if process is not None:
                 try:
                     process.wait(timeout=5)
