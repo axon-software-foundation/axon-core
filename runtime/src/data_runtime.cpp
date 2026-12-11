@@ -16,7 +16,8 @@ struct DriverDefinition {
 const std::map<std::string,DriverDefinition>& driver_definitions() {
     static const std::map<std::string,DriverDefinition> definitions={
         {"sqlite",{[]{return std::make_unique<SqliteDriver>();},&SqliteDriver::validate_config}},
-        {"duckdb",{[]{return std::make_unique<DuckdbDriver>();},&DuckdbDriver::validate_config}}
+        {"duckdb",{[]{return std::make_unique<DuckdbDriver>();},&DuckdbDriver::validate_config}},
+        {"postgresql",{[]{return std::make_unique<PostgresqlDriver>();},&PostgresqlDriver::validate_config}}
     };
     return definitions;
 }
@@ -26,7 +27,7 @@ std::string driver_name(const Value& config) {
     if(it==config.dict.end()) return "sqlite";
     if(it->second.kind!=Value::Kind::String) fail("driver must be a string");
     const auto& name=it->second.s;
-    if(!driver_definitions().count(name)) fail("driver is not implemented; supported drivers: sqlite, duckdb");
+    if(!driver_definitions().count(name)) fail("driver is not implemented; supported drivers: sqlite, duckdb, postgresql");
     return name;
 }
 Value object() {Value v;v.kind=Value::Kind::Dict;return v;}

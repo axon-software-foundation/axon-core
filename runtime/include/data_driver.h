@@ -45,4 +45,18 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl;
 };
+class PostgresqlDriver final:public DataDriver {
+public:
+    const char* execution_mode() const noexcept override {return "external_process";}
+    DataCapabilities capabilities() const noexcept override {return {true,true,true,true,true,false,true};}
+    PostgresqlDriver();
+    ~PostgresqlDriver() override;
+    AxonValue call(const std::string&,const std::vector<AxonValue>&,
+                   std::shared_ptr<const ExecutionControl>,uintptr_t) override;
+    void release_owner(uintptr_t) noexcept override;
+    static void validate_config(const AxonValue&,bool=false);
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+};
 } // namespace axon

@@ -336,3 +336,34 @@ contained no DuckDB engine libraries, executable or engine notices. The GCC 16.2
 was 3,213,752 bytes; the optional adapter was about 76 MB. These are native local measurements,
 not Windows/macOS sizes or a performance benchmark. Windows component/source-build and macOS
 runtime acceptance for this revision remain CI/user checks; no Windows binary was produced here.
+
+
+## Optional PostgreSQL service acceptance (unreleased source)
+
+The default core registers `cli.postgresql_config` without libpq, a server or an adapter. It
+checks connection schema, missing dependencies, flow configuration and shared-name recovery.
+With `AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE`, the build also creates axon_test_postgresql.
+`AXON_POSTGRESQL_SERVER_BIN` enables `postgresql.managed`, an owned disposable real native service
+with SCRAM and verified TLS. Alternatively, `AXON_POSTGRESQL_TEST_CONFIG` enables `db.postgresql`
+and `cli.postgresql` against an existing dedicated user-managed test database.
+
+The C++ suite has thirteen groups: registry/capabilities; primitive/binary/exact values;
+SQL binding and one-statement guards; failed transactions and ownership; savepoints/owner cleanup;
+native batch behavior; streaming limits/recovery; deadlines/cancellation; concurrent writes and
+independent sessions; read-only/lifecycle; lost-backend recovery; connection strings/overrides;
+and unsupported COPY cleanup. `examples/validation/postgresql.axon` has ten executable groups
+covering the public syntax, raw SQL, result envelopes, parallel sessions and cleanup. The harness
+also runs a connection-string environment variant and negative endpoint/authentication/TLS cases.
+Fixtures require real PostgreSQL; no fake adapter proves SQL correctness.
+
+`tests/run_postgresql_docker.py` targets a disposable loopback-only container explicitly, while
+`tests/run_postgresql_acceptance.py` can target an operator-provided local/remote service. All SQL
+acceptance tables are TEMP. The tests terminate only their own dedicated test backend to verify
+connection loss; use a dedicated test account/database, not production credentials. `readonly`
+is a session preference, not a security mechanism.
+
+Counts depend on the optional services selected: default core 69 tests; adding the owned native
+PostgreSQL fixture gives 70; adding the two real DuckDB tests as well gives 72. The standalone
+PostgreSQL component has two tests (version/protocol and lexical parameter validation). These
+counts do not count individual assertions. See the delivery validation record for what actually
+ran; Windows/Docker/macOS validation must not be inferred from Linux-only results.

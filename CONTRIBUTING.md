@@ -74,3 +74,9 @@ all advertised features or platforms. Axon's code is MIT licensed; dependencies 
 terms. Disclose any licensing restrictions in your contribution. Follow [SECURITY.md](SECURITY.md)
 and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
+
+
+External connectors must follow [the external-service documentation contract](docs/EXTERNAL_SERVICES.md):
+identify owner-managed service/client/adapter prerequisites, supported endpoints/connection strings,
+authentication/TLS, lifecycle/error semantics and reproducible real acceptance. Never silently bundle
+an external service or claim a planned connector is implemented.

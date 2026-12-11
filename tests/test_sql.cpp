@@ -230,7 +230,7 @@ int main(){
         rt.call("close",{reopened},nullptr,2);
     });
     test("driver and configuration validation",[]{
-        SqlRuntime rt;auto cfg=obj();cfg.dict["driver"]=s("postgresql");error([&]{rt.call("connect",{cfg},nullptr,1);},"not implemented");
+        SqlRuntime rt;auto cfg=obj();cfg.dict["driver"]=s("mongodb");error([&]{rt.call("connect",{cfg},nullptr,1);},"not implemented");
         cfg=obj();cfg.dict["typo"]=n(1);error([&]{rt.call("connect",{cfg},nullptr,1);},"unknown connection option");
         error([&]{rt.call("query",{},nullptr,1);},"argument count");
     });

@@ -69,7 +69,9 @@ Native SQLite connections have Linux/Windows native/package acceptance. Contextu
 registries and pure sql->validate shipped in alpha.2 and retain focused acceptance.
 The shared db-> API and optional external DuckDB adapter are implemented in unreleased source.
 DuckDB stays outside the core build and package; exact-commit platform acceptance remains required.
-Next are PostgreSQL, then MongoDB, preserving explicit configuration in flows, main and functions.
+PostgreSQL service connections are implemented in unreleased source and need platform acceptance.
+MongoDB is next, preserving explicit configuration in flows, main and functions and the documented
+operator-managed service boundary (EXTERNAL_SERVICES.md).
 Redis/DynamoDB and Arrow remain proposed adapters/capabilities. Each backend must report its real
 capabilities; a common facade does not imply interchangeable SQL/NoSQL semantics. See INTEROP.md for the current connection and transaction contract.
 Specify remaining regex/error semantics and unsupported hashes without changing existing contracts silently.

@@ -1,0 +1,36 @@
+# Pure connection validation; no PostgreSQL server or adapter is needed.
+flow RemoteData {
+    debug=false
+    database={"primary":{"driver":"postgresql","database":"example","host":"127.0.0.1","port":5432,"sslmode":"verify-full","password_env":"AXON_POSTGRES_PASSWORD"}}
+}
+func assert_ok(ok,message) { if ok != true { raise message } }
+main {
+    assert_ok(db->validate(RemoteData.database["primary"]),"Pure PostgreSQL flow validation failed")
+    print("PASS 01: external endpoint configuration does not open a connection")
+    for invalid in [
+        {"driver":"postgresql","port":0},
+        {"driver":"postgresql","port":1.5},
+        {"driver":"postgresql","host":42},
+        {"driver":"postgresql","sslmode":"unsafe"},
+        {"driver":"postgresql","connect_timeout":0},
+        {"driver":"postgresql","password_env":"INVALID=NAME"},
+        {"driver":"postgresql","readonly":"yes"},
+        {"driver":"postgresql","connection_string":"host=localhost","connection_string_env":"DATABASE_URL"},
+        {"driver":"postgresql","password":"literal","password_env":"PGPASSWORD"},
+        {"driver":"postgresql","create":true}
+    ] {
+        rejected=false
+        try { db->validate(invalid) } catch err { rejected=true }
+        assert_ok(rejected,"Invalid connection configuration was accepted")
+    }
+    print("PASS 02: endpoint, TLS, secret references, types and unknown-option guards")
+    config={"driver":"postgresql","database":"example","name":"recover","executable":"axon-postgresql-adapter-deliberately-missing-ec573"}
+    rejected=false
+    try { db->connect(config) } catch err { rejected=err.find("adapter executable not found")>=0 }
+    assert_ok(rejected,"Missing adapter must produce a catchable error")
+    connection=db->connect({"driver":"sqlite","database":":memory:","name":"recover"})
+    assert_ok(db->query(connection,"SELECT 42 AS value")[0]["value"]==42,"SQLite recovery or name release failed")
+    db->close(connection)
+    print("PASS 03: missing external dependency and independent SQLite recovery")
+    print("PASS PostgreSQL configuration acceptance")
+}

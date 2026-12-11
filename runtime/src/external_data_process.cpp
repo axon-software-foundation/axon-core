@@ -182,8 +182,8 @@ ExternalDataProcess::ExternalDataProcess(const std::string& executable,const std
     auto control=inherited.child(30,"database adapter startup");impl->launch(executable);
     try {
         auto path=impl->directory.path/"ready.json";
-        while(!std::filesystem::exists(path)){control.check();impl->check_streams();if(!impl->running())data_wire::fail("adapter exited before protocol handshake; use a compatible axon-db-duckdb adapter, not the standard DuckDB CLI");std::this_thread::sleep_for(std::chrono::milliseconds(5));}
-        auto ready=data_wire::read(path);data_wire::check_protocol(ready);
+        while(!std::filesystem::exists(path)){control.check();impl->check_streams();if(!impl->running())data_wire::fail("adapter exited before protocol handshake; install the matching external database adapter");std::this_thread::sleep_for(std::chrono::milliseconds(5));}
+        auto ready=data_wire::read(path,&control);data_wire::check_protocol(ready);
         if(data_wire::text(ready,"driver")!=driver)data_wire::fail("adapter does not provide the requested driver");
     }catch(...){impl->stop();throw;}
 }
@@ -209,7 +209,7 @@ AxonValue ExternalDataProcess::call(const std::string& method,const std::vector<
         }
         V result;bool success=false;std::string message,kind;
         try {
-            V response=read(response_path);check_protocol(response);
+            V response=read(response_path,&control);check_protocol(response);
             if(text(response,"id")!=id_string)fail("response identifier mismatch");
             const auto& ok=field(response,"ok");if(ok.kind!=V::Kind::Bool)fail("invalid response status");
             success=ok.b;

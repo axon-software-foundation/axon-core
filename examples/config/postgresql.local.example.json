@@ -1,0 +1,11 @@
+{
+  "driver": "postgresql",
+  "database": "axon_test",
+  "host": "127.0.0.1",
+  "port": 5432,
+  "user": "axon_test",
+  "password_env": "AXON_POSTGRES_PASSWORD",
+  "sslmode": "disable",
+  "connect_timeout": 5,
+  "application_name": "axon-local-acceptance"
+}

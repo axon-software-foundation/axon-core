@@ -110,3 +110,14 @@ notice collection in `adapters/duckdb/licenses/UPSTREAM_NOTICES.txt`. Component 
 SHA256 pins and reviewed source modifications are recorded in that project's cmake directory.
 See [the adapter build and licensing notes](adapters/duckdb/README.md). Installing Axon alone
 does not install this optional executable. No upstream code is presented as original Axon code.
+
+
+## Optional PostgreSQL client adapter (unreleased)
+
+The independent adapters/postgresql project links the operator-installed libpq 17+ client API.
+Neither the base core nor its archive links/ships libpq or a PostgreSQL server. The separate
+adapter archive also leaves the libpq runtime and its dependencies external; it retains the
+PostgreSQL license in adapters/postgresql/licenses/POSTGRESQL_LICENSE and Axon's MIT license.
+The operator's client-library distribution retains its own dependency licenses and notices.
+Source API references are recorded in the component README; no PostgreSQL implementation is
+repackaged as Axon code. Windows archives preserve applicable static toolchain runtime notices.

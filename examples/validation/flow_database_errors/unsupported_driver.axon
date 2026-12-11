@@ -1,4 +1,4 @@
 # EXPECTED FAILURE: exit 1 from axon run.
 # Diagnostic: FlowDatabaseError: ... not implemented
-flow Invalid { database={"primary":{"driver":"postgresql","database":":memory:"}} }
+flow Invalid { database={"primary":{"driver":"mongodb","database":":memory:"}} }
 main { print("SHOULD_NOT_RUN") }

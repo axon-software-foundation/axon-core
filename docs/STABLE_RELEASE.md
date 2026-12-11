@@ -35,7 +35,8 @@ replace an existing release archive or reuse its checksums.
 
 Publish 0.4.0 only after those gates. Removing a prerelease suffix alone is not stability evidence.
 The optional external DuckDB adapter and common db-> API require exact-commit platform acceptance.
-DuckDB must remain outside the base build/package. PostgreSQL then MongoDB remain next adapters;
+DuckDB must remain outside the base build/package. PostgreSQL is added in unreleased source with independent service/client prerequisites; require
+exact-commit native/TLS/platform acceptance. MongoDB remains next;
 additional document/key-value engines need capability-specific contracts. Shell
 arguments/environment/stdin, MCP, gRPC, scraping, additional providers, context/RAG automation,
 training and mesh stay visible in ROADMAP.md. Prefer native computation and compact context

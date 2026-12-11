@@ -36,6 +36,44 @@ int main(int argc,char** argv) {
         V deep=V();for(int i=0;i<62;++i){V next=list();next.list.push_back(std::move(deep));deep=std::move(next);}
         error([&]{encode(deep);},"nesting");
     });
+    test("immutable protocol files preserve large multiline SQL diagnostics",[&]{
+        auto path=folder.path/"frame.json";
+        V frame=envelope();
+        frame.dict["error"]=str("SqlError: postgresql: connection failed\r\n"+std::string(20000,'x')+"\nFATAL: missing database\r\n");
+        V binary;binary.kind=V::Kind::Bytes;binary.bytes={0,26,255,13,10};
+        frame.dict["value"]=encode(binary);
+        for(int i=0;i<40;++i) {
+            frame.dict["sequence"]=V::from(static_cast<double>(i));
+            write(path,frame);
+            auto actual=read(path);
+            require(actual.dict.at("error").s==frame.dict.at("error").s,"diagnostic frame was truncated or translated");
+            require(decode(actual.dict.at("value")).bytes==binary.bytes,"binary frame changed");
+            require(actual.dict.at("sequence").n==i,"stale frame");
+        }
+        {std::ofstream out(path,std::ios::binary|std::ios::trunc);out<<"{";}
+        error([&]{read(path);},"JSON");
+        error([&]{read(folder.path/"missing-frame.json");},"protocol frame");
+    });
+#ifdef _WIN32
+    test("Windows frame reads tolerate temporary sharing locks",[&]{
+        auto path=folder.path/"temporarily-locked-frame.json";
+        V frame=envelope();frame.dict["error"]=str("SqlError: postgresql: expected rejection");write(path,frame);
+        HANDLE exclusive=CreateFileW(path.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        require(exclusive!=INVALID_HANDLE_VALUE,"create exclusive fixture lock");
+        auto unlock=std::async(std::launch::async,[exclusive]{std::this_thread::sleep_for(std::chrono::milliseconds(80));CloseHandle(exclusive);});
+        auto actual=read(path);unlock.get();
+        require(actual.dict.at("error").s==frame.dict.at("error").s,"locked error response was lost");
+    });
+    test("Windows frame lock retries respect the parent budget",[&]{
+        auto path=folder.path/"deadline-locked-frame.json";write(path,envelope());
+        HANDLE exclusive=CreateFileW(path.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        require(exclusive!=INVALID_HANDLE_VALUE,"create budget fixture lock");
+        auto unlock=std::async(std::launch::async,[exclusive]{std::this_thread::sleep_for(std::chrono::milliseconds(100));CloseHandle(exclusive);});
+        auto control=ExecutionControl().child(.02,"frame lock test");
+        error([&]{read(path,&control);},"TimeoutError:");unlock.get();
+        require(read(path).dict.at("protocol").s==protocol,"read did not recover after unlock");
+    });
+#endif
     test("missing adapter is explicit and leaves SQLite and name registry usable",[&]{
         SqlRuntime rt;V cfg=dict();cfg.dict["driver"]=str("duckdb");cfg.dict["executable"]=str((folder.path/"missing-adapter").u8string());cfg.dict["name"]=str("recover");
         require(rt.call("validate",{cfg},nullptr,1).b,"validation must not launch an executable");

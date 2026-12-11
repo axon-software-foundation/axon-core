@@ -1,7 +1,8 @@
 # Database connections and external adapters
 
 This is the unreleased source contract. Published beta.1 downloads retain their original scope.
-`db->` is the common facade; `sql->` and `storage->query` remain compatible. SQLite is embedded.
+`db->` is the common facade; `sql->` and `storage->query` remain compatible. SQLite is embedded. PostgreSQL service connections use another optional external adapter; see
+[POSTGRESQL.md](POSTGRESQL.md) and [external-service responsibilities](EXTERNAL_SERVICES.md).
 DuckDB runs in the separately installed **axon-db-duckdb** executable: the core build never
 fetches, compiles, links or packages its engine. The ordinary `duckdb.exe` CLI is not this adapter.
 No Python runtime is required by the adapter.
@@ -27,7 +28,8 @@ main {
 }
 ```
 
-The adapter is resolved in this order:
+The DuckDB adapter is resolved in this order (PostgreSQL uses the corresponding
+AXON_POSTGRESQL_ADAPTER/axon-db-postgresql discovery; see POSTGRESQL.md):
 
 1. Explicit `executable` in the connection dictionary, as a path or PATH command name.
 2. `AXON_DUCKDB_ADAPTER` environment variable when the explicit key is absent.
@@ -66,7 +68,7 @@ See `examples/validation/external_data_errors.axon` for asserted missing-depende
 | `db->capabilities(handle)` | Actual driver capabilities and execution mode |
 | `db->query(handle,sql,params=[],options={})` | List of typed row dictionaries |
 | `db->execute(handle,sql,params=[],options={})` | rows, columns, changes, last_insert_id, in_transaction |
-| `db->script(handle,sql,options={})` | Ordered statements and metadata, without implicit atomicity |
+| `db->script(handle,sql,options={})` | Ordered statements and metadata with driver-native batch semantics; use explicit transactions |
 | `db->begin/commit/rollback(handle)` | Explicit transaction control |
 | `db->use(handle)` | Select the connection for existing `sql { ... }` blocks |
 
@@ -78,8 +80,9 @@ is a native module namespace, like `file->` and `sql->`.
 
 Capability keys are `driver`, `execution`, `sql`, `transactions`, `bound_parameters`, `query_limits`,
 `cancellation`, `parquet`, `savepoints`. Execution is `embedded` for SQLite and `external_process`
-for DuckDB. Capabilities describe the driver, not connection health. SQLite reports savepoints; this DuckDB adapter reports Parquet but not savepoints.
-PostgreSQL, MongoDB, Redis and DynamoDB remain future adapters. Shared lifecycle machinery does
+for DuckDB and PostgreSQL. Capabilities describe the driver, not connection health. SQLite reports savepoints; this DuckDB adapter reports Parquet but not savepoints.
+MongoDB, Redis and DynamoDB remain future adapters. PostgreSQL is implemented in unreleased source
+with native $1 positional bindings, external service/client requirements and its own dialect/type contract. Shared lifecycle machinery does
 not mean translating SQL into NoSQL or accepting every backend operation.
 
 ## DuckDB options

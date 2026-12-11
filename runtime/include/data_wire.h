@@ -5,6 +5,9 @@
 #include <cmath>
 #include <stdexcept>
 #include <limits>
+#include <algorithm>
+#include <chrono>
+#include <thread>
 
 namespace axon {
 AxonValue json_parse(const std::string&);
@@ -74,11 +77,56 @@ inline uint64_t id(const std::string& s) {
     try {const auto n=std::stoull(s);if(std::to_string(n)==s)return n;}catch(const std::out_of_range&){}
     fail("invalid protocol identifier");
 }
-inline V read(const std::filesystem::path& path) {
-    std::error_code error; const auto size=std::filesystem::file_size(path,error);
-    if(error||size>max_frame)fail("missing or oversized protocol frame");
-    std::ifstream in(path,std::ios::binary);std::string data(static_cast<size_t>(size),'\0');
-    in.read(data.data(),static_cast<std::streamsize>(data.size()));if(!in)fail("cannot read protocol frame");
+// A published frame is immutable. Retry only Windows sharing/byte-lock conflicts
+// while reading that same frame; never resubmit a database operation.
+inline V read(const std::filesystem::path& path, const ExecutionControl* control=nullptr) {
+#ifdef _WIN32
+    const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);
+    auto wait_lock=[&](DWORD code) {
+        if(code!=ERROR_SHARING_VIOLATION && code!=ERROR_LOCK_VIOLATION) return false;
+        if(control) control->check();
+        if(std::chrono::steady_clock::now()>=end) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return true;
+    };
+    HANDLE handle=INVALID_HANDLE_VALUE;
+    for(;;) {
+        handle=CreateFileW(path.c_str(),GENERIC_READ,
+            FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,
+            OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+        if(handle!=INVALID_HANDLE_VALUE) break;
+        const auto code=GetLastError();
+        if(!wait_lock(code)) fail("cannot open protocol frame (Windows error "+std::to_string(code)+")");
+    }
+    struct Guard {HANDLE value;~Guard(){CloseHandle(value);}} guard{handle};
+    LARGE_INTEGER size{};
+    if(!GetFileSizeEx(handle,&size)) fail("cannot size protocol frame (Windows error "+std::to_string(GetLastError())+")");
+    if(size.QuadPart<0 || static_cast<unsigned long long>(size.QuadPart)>max_frame) fail("oversized protocol frame");
+    std::string data(static_cast<size_t>(size.QuadPart),'\0');
+    size_t offset=0;
+    while(offset<data.size()) {
+        const auto wanted=static_cast<DWORD>(std::min<size_t>(data.size()-offset,1024U*1024U));
+        DWORD received=0;
+        if(!ReadFile(handle,data.data()+offset,wanted,&received,nullptr)) {
+            const auto code=GetLastError();
+            if(!received && wait_lock(code)) continue;
+            fail("cannot read protocol frame (Windows error "+std::to_string(code)+")");
+        }
+        if(!received) fail("truncated protocol frame");
+        offset+=received;
+    }
+#else
+    // Size and read through one open stream, avoiding a separate path metadata lookup.
+    (void)control;
+    std::ifstream in(path,std::ios::binary|std::ios::ate);
+    if(!in) fail("cannot open protocol frame");
+    const auto end=in.tellg();
+    if(end<0 || static_cast<unsigned long long>(end)>max_frame) fail("missing or oversized protocol frame");
+    std::string data(static_cast<size_t>(end),'\0');
+    in.seekg(0);
+    in.read(data.data(),static_cast<std::streamsize>(data.size()));
+    if(!in || static_cast<size_t>(in.gcount())!=data.size()) fail("cannot read protocol frame");
+#endif
     return json_parse(data);
 }
 inline void write(const std::filesystem::path& path,const V& value) {
