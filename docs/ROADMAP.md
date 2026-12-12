@@ -57,7 +57,7 @@ and declare external prerequisites instead of retaining unsupported snippets as 
 ## 6. Providers and multimodality
 
 Expand real Ollama integration tests separately from the service-free suite. Define additional providers
-(OpenAI, Anthropic, Cohere; reconcile Google scope), authentication/TLS, limits, retries, streaming and
+(OpenAI/GPT, Anthropic/Claude and Google Gemini; other providers follow separately), authentication/TLS, limits, retries, streaming and
 image inputs. Provider names in old examples are not implemented adapters.
 
 ## 7. Data, documents and interoperability
@@ -71,7 +71,10 @@ The shared db-> API and optional external DuckDB adapter are implemented in unre
 DuckDB stays outside the core build and package; exact-commit platform acceptance remains required.
 PostgreSQL service connections are implemented in unreleased source and need platform acceptance.
 MongoDB is next, preserving explicit configuration in flows, main and functions and the documented
-operator-managed service boundary (EXTERNAL_SERVICES.md).
+operator-managed service boundary (EXTERNAL_SERVICES.md). The
+[non-relational contract proposal](proposals/NONRELATIONAL_DATA.md) separates native structure
+exchange from explicit canonical BSON type preservation and defines the acceptance gates;
+it does not implement MongoDB or change the current SQL API.
 Redis/DynamoDB and Arrow remain proposed adapters/capabilities. Each backend must report its real
 capabilities; a common facade does not imply interchangeable SQL/NoSQL semantics. See INTEROP.md for the current connection and transaction contract.
 Specify remaining regex/error semantics and unsupported hashes without changing existing contracts silently.

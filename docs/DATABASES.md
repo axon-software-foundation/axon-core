@@ -218,3 +218,10 @@ Base archives contain neither the adapter nor DuckDB licenses/binaries. The sepa
 archive retains its engine notices and checksum. Linux archives retain native ABI dependencies;
 macOS packaging/universal binaries remain pending. No VERSION, tag, release or existing asset is
 changed by this work. See VALIDATION.md for evidence and platform limits.
+
+## Non-relational implementation contract
+
+MongoDB is planned, not an implemented driver in this revision. The
+[non-relational proposal](proposals/NONRELATIONAL_DATA.md) defines the shared facade,
+external-service boundary, native/canonical type exchange and required real-service tests.
+Its proposed operations are not executable language reference examples.
