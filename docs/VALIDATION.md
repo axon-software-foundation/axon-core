@@ -392,3 +392,24 @@ No core CTest count increases: these cases extend the existing managed/real-serv
 Interpreter tests additionally check bool results, exact keys, nonmutation and recovery.
 The executable MODULES.md dictionary example is included in `docs.examples`.
 These tests do not establish MongoDB support or exhaustive correctness of unrelated modules.
+
+## External MongoDB milestone
+
+`cli.mongodb_config` runs without an installed SDK/adapter/server. The independent adapter's
+`adapter.bson_codec` tests exact native/canonical types and rejected representations. The real
+`mongodb.managed` test is registered only when adapter/server/test-helper paths are explicitly
+configured; it creates a separate SCRAM/TLS service and exercises the eleven-group Axon example.
+Other core builds do not gain an SDK requirement. `docs.examples` also executes pure MongoDB
+configuration validation, and extracted core packages run the service-free configuration example.
+Native workflow definitions are not acceptance evidence until their exact commit checks pass.
+
+OpenSSL 4.1 client compatibility uses a pinned-source, idempotent patch with original/result
+SHA256 guards. Run tests/test_mongodb_client_patch.py against the original SDK archive.
+`mongodb.managed_ip` additionally validates a real IP-SAN certificate and rejects an incorrect
+DNS identity. These cases complement the original DNS-SAN/trust/authentication acceptance.
+
+`mongodb.fixture_certificates` is registered with the managed MongoDB tests. It checks that
+the disposable CA and server leaf are distinct, the chain has server authentication purpose,
+and DNS/IP identities and untrusted CAs are rejected correctly. It also verifies independence
+from an unrelated OPENSSL_CONF. This regression protects Windows mongod from duplicate
+CA/leaf insertion; the real managed tests still establish server startup and client behavior.

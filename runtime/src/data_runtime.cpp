@@ -17,7 +17,8 @@ const std::map<std::string,DriverDefinition>& driver_definitions() {
     static const std::map<std::string,DriverDefinition> definitions={
         {"sqlite",{[]{return std::make_unique<SqliteDriver>();},&SqliteDriver::validate_config}},
         {"duckdb",{[]{return std::make_unique<DuckdbDriver>();},&DuckdbDriver::validate_config}},
-        {"postgresql",{[]{return std::make_unique<PostgresqlDriver>();},&PostgresqlDriver::validate_config}}
+        {"postgresql",{[]{return std::make_unique<PostgresqlDriver>();},&PostgresqlDriver::validate_config}},
+        {"mongodb",{[]{return std::make_unique<MongodbDriver>();},&MongodbDriver::validate_config}}
     };
     return definitions;
 }
@@ -27,7 +28,7 @@ std::string driver_name(const Value& config) {
     if(it==config.dict.end()) return "sqlite";
     if(it->second.kind!=Value::Kind::String) fail("driver must be a string");
     const auto& name=it->second.s;
-    if(!driver_definitions().count(name)) fail("driver is not implemented; supported drivers: sqlite, duckdb, postgresql");
+    if(!driver_definitions().count(name)) fail("driver is not implemented; supported drivers: sqlite, duckdb, postgresql, mongodb");
     return name;
 }
 Value object() {Value v;v.kind=Value::Kind::Dict;return v;}
@@ -110,16 +111,30 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         if(it==impl->names.end()) fail("unknown connection name");
         return impl->handle(it->second,impl->entries.at(it->second));
     }
+    static const std::map<std::string,std::pair<size_t,size_t>> document_calls={
+        {"find",{2,4}},{"find_one",{2,4}},{"insert_one",{3,4}},
+        {"update_one",{4,5}},{"replace_one",{4,5}},{"delete_one",{3,4}},
+        {"aggregate",{3,4}},{"create_index",{3,4}},{"list_indexes",{2,3}},{"drop_index",{3,4}}
+    };
+    const auto document=document_calls.find(name);
+    const bool is_document=document!=document_calls.end();
+    if(is_document && (args.size()<document->second.first || args.size()>document->second.second))
+        throw std::runtime_error("DataError: db->"+name+": invalid argument count");
     const bool query=name=="query"||name=="execute",script=name=="script";
     const bool tx=name=="begin"||name=="commit"||name=="rollback";
-    if(!query&&!script&&!tx&&name!="close"&&name!="is_open"&&name!="capabilities") fail("unknown function "+name);
-    if((query&&(args.size()<2||args.size()>4))||(script&&(args.size()<2||args.size()>3))||(!query&&!script&&args.size()!=1))
+    if(!is_document&&!query&&!script&&!tx&&name!="close"&&name!="is_open"&&name!="capabilities") fail("unknown function "+name);
+    if((query&&(args.size()<2||args.size()>4))||(script&&(args.size()<2||args.size()>3))||(!is_document&&!query&&!script&&args.size()!=1))
         fail("invalid argument count for "+name);
     Impl::Entry entry;std::string token;
-    {
+    try {
         std::lock_guard<std::mutex> lock(impl->mutex);token=impl->token(args[0]);auto it=impl->entries.find(token);
         if(it==impl->entries.end()) {if(name=="is_open"||name=="close") return Value::from(false);fail("connection is closed");}
         entry=it->second;
+    } catch(const std::runtime_error& error) {
+        const std::string message=error.what();
+        if(is_document && message.rfind("SqlError: ",0)==0)
+            throw std::runtime_error("DataError: "+message.substr(10));
+        throw;
     }
     if(name=="capabilities") {
         Value out=object();out.dict["driver"]=Value::from(entry.driver);
@@ -129,8 +144,13 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         out.dict["bound_parameters"]=Value::from(caps.bound_parameters);out.dict["query_limits"]=Value::from(caps.query_limits);
         out.dict["cancellation"]=Value::from(caps.cancellation);out.dict["parquet"]=Value::from(caps.parquet);
         out.dict["savepoints"]=Value::from(caps.savepoints);
+        out.dict["documents"]=Value::from(caps.documents);out.dict["aggregation"]=Value::from(caps.aggregation);
+        out.dict["bulk_write"]=Value::from(caps.bulk_write);out.dict["indexes"]=Value::from(caps.indexes);
+        out.dict["canonical_ejson"]=Value::from(caps.canonical_ejson);out.dict["change_streams"]=Value::from(caps.change_streams);
         return out;
     }
+    if(is_document && !impl->drivers.at(entry.driver)->capabilities().documents)
+        throw std::runtime_error("DataError: document operation is not supported by driver "+entry.driver);
     auto forwarded=args;forwarded[0]=entry.native;
     Value result=impl->drivers.at(entry.driver)->call(name,forwarded,control,owner);
     if(name=="close"&&result.b) {

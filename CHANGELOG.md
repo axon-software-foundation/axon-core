@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep strict MongoDB client SDK builds compatible with OpenSSL 4.1 through reviewed
+  hash-guarded verification/ASN.1 API updates; retain certificate/hostname/IP checks and
+  warnings as errors. Add real DNS/IP certificate acceptance and source-drift regressions.
+
+### Added
+
+- Optional external MongoDB adapter with document CRUD, bounded read-only aggregation,
+  ordered indexes, pure connection schema validation and explicit native/canonical BSON
+  exchange through db->. Client SDK/runtime and service remain separate from the core.
+- Real SCRAM/TLS service acceptance, BSON conversion regressions, service-free configuration
+  checks and independent Linux/Windows adapter workflow. No transaction/bulk/change-stream support is claimed.
+
+### Fixed
+
+- Report the existing binary runtime kind as bytes from typeof instead of null; validate
+  binary identity through SQLite bindings and actual MongoDB round trips.
+
 ### Added
 
 - Native `dict->has(document, key)` checks exact string-key presence without mutation or

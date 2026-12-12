@@ -1734,6 +1734,7 @@ Value Interpreter::eval(AxonNode* node, EnvPtr env) {
                 case Value::Kind::Bool:    return Value::from(std::string("bool"));
                 case Value::Kind::List:    return Value::from(std::string("list"));
                 case Value::Kind::Dict:    return Value::from(std::string("dict"));
+                case Value::Kind::Bytes:   return Value::from(std::string("bytes"));
                 default:                   return Value::from(std::string("null"));
             }
         }
@@ -2262,6 +2263,7 @@ Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
             case Value::Kind::Bool:    return Value::from(std::string("bool"));
             case Value::Kind::List:    return Value::from(std::string("list"));
             case Value::Kind::Dict:    return Value::from(std::string("dict"));
+            case Value::Kind::Bytes:   return Value::from(std::string("bytes"));
             default:                   return Value::from(std::string("null"));
         }
     }

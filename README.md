@@ -116,7 +116,7 @@ cross-distribution ABI baseline. See [capability evidence](FEATURES.md) and [roa
 - [Issues](https://github.com/axon-software-foundation/axon-core/issues) for reproducible bugs and proposals
 
 English is the canonical documentation language. Reports in English or Spanish are welcome.
-See the [example inventory](../examples/README.md) before running legacy samples.
+See the [example inventory](examples/README.md) before running legacy samples.
 Legacy examples outside `examples/validation/` may require external files, Python or services;
 they are not all release acceptance examples. Historical RFCs are design records, not current API guarantees.
 
@@ -138,8 +138,8 @@ Within a flow, `database` declares configurations by alias; opening is explicit.
 `examples/validation/flow_database.axon` for executable acceptance.
 
 External Python supports explicit multiline inputs, typed returns and an independent process per
-block. See [Python interoperability](../docs/PYTHON_INTEROP.md) and the runnable
-[acceptance example](../examples/validation/python_interop.axon). Python and its packages are supplied
+block. See [Python interoperability](docs/PYTHON_INTEROP.md) and the runnable
+[acceptance example](examples/validation/python_interop.axon). Python and its packages are supplied
 by the user; native Axon/SQLite execution does not depend on Python.
 
 
@@ -147,3 +147,11 @@ PostgreSQL service connections are available in unreleased source through an opt
 adapter; see [PostgreSQL](docs/POSTGRESQL.md). Operators provision their own databases/services,
 credentials, network and TLS. This applies to all connectors, including future MongoDB support:
 see [external-service responsibilities](docs/EXTERNAL_SERVICES.md). The core does not install them.
+
+### Non-relational data in unreleased source
+
+An optional independent MongoDB client adapter adds document CRUD, aggregation and ordered
+indexes through `db->`, including explicit canonical BSON type preservation. The service,
+adapter and client runtime are external prerequisites; they are not installed or embedded
+by Axon. See [MONGODB.md](docs/MONGODB.md) for exact scope and acceptance. Transactions,
+bulk writes and change streams remain separate work; published beta.1 assets are unchanged.

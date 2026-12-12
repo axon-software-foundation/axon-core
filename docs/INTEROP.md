@@ -62,7 +62,7 @@ removes a file that SQLite itself already opened or created.
 
 Inside a flow, `database` is a contextual reserved property: its value must be a dictionary mapping
 non-empty aliases to connection-configuration dictionaries. Every flow configuration must explicitly
-contain `driver` and `database`; sqlite, duckdb and postgresql configurations are supported. The ordinary connection
+contain `driver` and `database`; sqlite, duckdb, postgresql and mongodb configurations are supported. The ordinary connection
 options above are checked by the same pure schema validator used by connect. Unknown options, invalid
 types/paths and unsupported drivers raise FlowDatabaseError with the flow/alias context before main runs.
 This is schema validation, not a connectivity, permission or credential test.
@@ -220,5 +220,6 @@ Python blocks use explicit inputs, typed return values and isolated executable p
 bindings use environment variables and return the documented process envelope. See
 [PYTHON_INTEROP.md](PYTHON_INTEROP.md) for the current contract and prerequisites. These mechanisms
 may run Python database clients independently, but they do not turn those clients into native Axon
-SQL drivers. MongoDB and additional NoSQL adapters remain pending; the C++ keyword is not an
-implemented C++ interop backend.
+SQL drivers. MongoDB has a separate optional document adapter with an explicit native/canonical
+BSON contract; see [MONGODB.md](MONGODB.md). Other NoSQL models remain pending. The C++ keyword
+is not an implemented C++ interop backend.

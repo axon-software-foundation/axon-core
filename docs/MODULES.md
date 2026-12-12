@@ -301,7 +301,7 @@ boundaries are not certified by the example. Inspect the implementation before r
 | OCR (Tesseract) | `ocr->installed()`, `languages()`, `read(path, language="eng")` | Tesseract and language data are external. Local Linux success/failure checks passed; no complete CI OCR integration matrix |
 | Shell | `shell { ... }`, `shell->exec(command)`, `shell.stdout`, `shell.exitcode` | Independent cancellable process; structured __result__ with stdout/stderr/exit_code; host shell dialect |
 | Python | `python { ... }` | Explicit [name=value] inputs, return, typed __result__; fresh external Python process; see PYTHON_INTEROP.md |
-| Databases / SQL | `db->connect/query/execute/script/capabilities`, compatible `sql->` aliases | Embedded SQLite, optional external DuckDB/PostgreSQL adapters; see DATABASES.md and INTEROP.md |
+| Databases / SQL | `db->connect/query/execute/script/capabilities`, compatible `sql->` aliases | Embedded SQLite, optional external DuckDB/PostgreSQL adapters; MongoDB document operations have their own contract in MONGODB.md; see DATABASES.md and INTEROP.md |
 | Storage alias | `storage->query(db, statement, params, options)` | SQL query alias; no implicit connection or additional drivers |
 | Whisper | `whisper->transcribe(...)` | Stub returning an empty string; no working transcription integration |
 | HTTP/HTTPS | `http->get/post/json` | Public module in the working tree; verified TLS, structured responses and limits; see HTTP_STATUS.md |
@@ -312,6 +312,23 @@ this does not make arbitrary external processes preemptible.
 Failures are returned as `[ocr] ...` strings (or null for missing arguments), not structured exceptions.
 General TLS/HTTPS support cannot be inferred from the specialized Ollama HTTP clients.
 See [HTTP_STATUS.md](HTTP_STATUS.md), [SECURITY.md](../SECURITY.md) and [ROADMAP.md](ROADMAP.md).
+
+## Non-relational documents
+
+MongoDB uses the same db-> lifecycle with document-specific CRUD, aggregation and index
+operations through an independently installed adapter. It does not translate SQL. See
+[MONGODB.md](MONGODB.md) for exact native/canonical BSON types, limits, errors and external
+service/client prerequisites. Transactions, bulk writes and change streams remain pending.
+The following is pure validation; it does not contact or install MongoDB.
+
+<!-- axon-check: run -->
+```axon
+main {
+    config = {"driver":"mongodb", "database":"axon_demo", "connection_string_env":"AXON_MONGODB_URI"}
+    if db->validate(config) != true { raise "MongoDB config" }
+    if dict->has(config, "connection_string_env") != true { raise "Explicit environment reference" }
+}
+```
 
 ## Public HTTP/HTTPS
 

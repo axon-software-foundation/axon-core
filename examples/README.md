@@ -104,3 +104,15 @@ cover missing versus null, false-like values, exact keys (Unicode/NUL included),
 indexing, strict errors and recovery, argument evaluation, JSON structures, parallel calls
 and ordinary variable names. It is registered as `cli.dictionary_presence` in CTest.
 It prepares generic structures for future non-relational connectors; it does not connect to MongoDB.
+
+### External MongoDB acceptance
+
+- `validation/mongodb_config.axon`: pure flow/connection configuration, missing-adapter/name
+  recovery, unsupported cross-driver calls and existing SQLite binary compatibility; no service/SDK required.
+- `validation/mongodb.axon`: eleven real-service groups, prepared by `tests/run_mongodb_acceptance.py`
+  with an explicit profile and independent adapter. Uses unique collection names; deletes its records
+  but can leave two empty collections. Fixture-only negative profiles add real SCRAM/TLS failures.
+- `tests/run_mongodb_fixture.py`: owned temporary mongod, SCRAM and verified TLS; does not use
+  the operator's existing service data/port. Its bootstrap helper is developer-test-only.
+
+See [the MongoDB contract](../docs/MONGODB.md) before running real-service acceptance.

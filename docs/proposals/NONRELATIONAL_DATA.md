@@ -1,7 +1,9 @@
 # Non-relational data contract
 
-Status: proposed implementation contract; no MongoDB operation is implemented by this document.
-Baseline: main `34918aacd8cf66d126d8f1aa6905cee1f48f0c04`.
+Status: design contract with an initial implementation in unreleased source.
+See [MONGODB.md](../MONGODB.md) for the exact implemented surface and limitations; transactions,
+bulk writes and change streams remain proposed. This proposal alone is not implementation evidence.
+Implementation base: main `e29ccace604e9eb1dc292d5dfcd1068d587373bc`.
 
 ## Purpose and boundary
 

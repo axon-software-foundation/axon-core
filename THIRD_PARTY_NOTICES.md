@@ -121,3 +121,20 @@ PostgreSQL license in adapters/postgresql/licenses/POSTGRESQL_LICENSE and Axon's
 The operator's client-library distribution retains its own dependency licenses and notices.
 Source API references are recorded in the component README; no PostgreSQL implementation is
 repackaged as Axon code. Windows archives preserve applicable static toolchain runtime notices.
+
+## Optional MongoDB client adapter (unreleased)
+
+Only the independent adapters/mongodb project links the separately installed MongoDB C driver
+(libmongoc/libbson >=2.5,<3); the core does not find, link or redistribute it or the MongoDB server.
+Client source reference: https://github.com/mongodb/mongo-c-driver/tree/2.5.8 (Apache 2.0).
+The adapter archive keeps the upstream COPYING and THIRD_PARTY_NOTICES files from 2.5.8 under
+adapters/mongodb/licenses. SDK runtime libraries and their dependencies remain operator-installed;
+no client DLLs/shared objects or server executables are bundled. The server has its own licensing
+and deployment requirements, independent of Axon's MIT license and the client library license.
+Pinned test prerequisites and their hashes are recorded in tests/fetch_mongodb_prerequisites.py;
+that developer/CI script is not called by the base language build.
+
+The separate MongoDB client SDK has a reviewed OpenSSL 4.1 source compatibility patch applied
+by tests/patch_mongodb_client.py after original-archive verification. File hashes and behavior
+are documented in adapters/mongodb/cmake/CLIENT_COMPATIBILITY.md. Upstream copyright notices
+are retained; this does not alter the original archive's SHA256 or present modified source as upstream.

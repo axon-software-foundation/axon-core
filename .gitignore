@@ -87,3 +87,8 @@ __pycache__/
 
 # Local external-service configuration (credentials/endpoints are user-managed)
 /postgresql-config.json
+
+# Local MongoDB credentials/profiles and explicitly downloaded fixture prerequisites
+/mongodb-config.json
+/fixture-mongodb/
+/mongodb-prerequisites/

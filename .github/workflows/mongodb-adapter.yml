@@ -1,0 +1,160 @@
+name: External MongoDB adapter
+on:
+  pull_request:
+    paths:
+      - 'adapters/mongodb/**'
+      - 'runtime/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - '.github/workflows/mongodb-adapter.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'adapters/mongodb/**'
+      - 'runtime/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - '.github/workflows/mongodb-adapter.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: external-mongodb-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    name: External MongoDB / Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools from Ubuntu repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -f "$ubuntu_sources"
+          apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o "Dir::Etc::sourceparts=-")
+          sudo apt-get "${apt_sources[@]}" update
+          sudo apt-get "${apt_sources[@]}" install -y build-essential cmake ninja-build libcurl4-openssl-dev libssl-dev python3 openssl
+      - name: Explicit independent SDK and server prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/fetch_mongodb_prerequisites.py client --destination "$RUNNER_TEMP/mongo-client"
+          python3 tests/test_mongodb_client_patch.py --archive "$RUNNER_TEMP/mongo-client/client.archive"
+          python3 tests/fetch_mongodb_prerequisites.py linux-server --destination "$RUNNER_TEMP/mongo-server"
+          cmake -S "$RUNNER_TEMP/mongo-client/mongo-c-driver-2.5.8" -B "$RUNNER_TEMP/mongo-client-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/mongo-client-sdk" -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_STATIC=OFF -DENABLE_SHARED=ON -DENABLE_SASL=OFF -DENABLE_SSL=OPENSSL -DENABLE_SNAPPY=OFF -DENABLE_ZSTD=OFF -DENABLE_CLIENT_SIDE_ENCRYPTION=OFF -DENABLE_MONGODB_AWS_AUTH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build "$RUNNER_TEMP/mongo-client-build" --parallel 4
+          cmake --install "$RUNNER_TEMP/mongo-client-build"
+      - name: Separate adapter build and extracted package
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/mongo-client-sdk/lib:${LD_LIBRARY_PATH:-}"
+          cmake -S adapters/mongodb -B build-mongodb-adapter -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/mongo-client-sdk" -DAXON_WARNINGS_AS_ERRORS=ON
+          cmake --build build-mongodb-adapter --parallel 4
+          ctest --test-dir build-mongodb-adapter -C Release --output-on-failure
+          cmake --build build-mongodb-adapter --config Release --target adapter_portable
+      - name: Complete core suite and owned SCRAM TLS service
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/mongo-client-sdk/lib:${LD_LIBRARY_PATH:-}"
+          adapter="$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.1.0-linux-x86_64/bin/axon-db-mongodb"
+          cmake -S . -B build-mongodb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DAXON_WARNINGS_AS_ERRORS=ON -DAXON_MONGODB_ADAPTER_TEST_EXECUTABLE="$adapter" -DAXON_MONGODB_SERVER_EXECUTABLE="$RUNNER_TEMP/mongo-server/mongodb-linux-x86_64-ubuntu2204-7.0.30/bin/mongod" -DAXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE="$PWD/build-mongodb-adapter/axon_mongodb_fixture_admin"
+          cmake --build build-mongodb --parallel 4
+          ctest --test-dir build-mongodb -C Release --output-on-failure
+          cmake --build build-mongodb --config Release --target axon_portable
+      - name: Upload independent adapter candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mongodb-adapter-linux-${{ github.sha }}
+          path: build-mongodb-adapter/dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mongodb-linux-logs-${{ github.run_id }}
+          path: |
+            build-mongodb/Testing/Temporary/
+            build-mongodb-adapter/Testing/Temporary/
+          if-no-files-found: warn
+  windows:
+    name: External MongoDB / Windows UCRT64
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-python
+      - name: Explicit independent OpenSSL client SDK
+        run: |
+          set -euo pipefail
+          python tests/fetch_mongodb_prerequisites.py client --destination mongodb-prerequisites
+          python tests/test_mongodb_client_patch.py --archive mongodb-prerequisites/client.archive
+          sdk="$(cygpath -m "$PWD/build-mongodb-client-sdk/sdk")"
+          cmake -S mongodb-prerequisites/mongo-c-driver-2.5.8 -B build-mongodb-client-sdk -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_INSTALL_PREFIX="$sdk" -DOPENSSL_ROOT_DIR="$(cygpath -m /ucrt64)" -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_STATIC=OFF -DENABLE_SHARED=ON -DENABLE_SASL=OFF -DENABLE_SSL=OPENSSL -DENABLE_SNAPPY=OFF -DENABLE_ZSTD=OFF -DENABLE_CLIENT_SIDE_ENCRYPTION=OFF -DENABLE_MONGODB_AWS_AUTH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DMONGOC_OUTPUT_BASENAME=axon_mongoc_openssl -DBSON_OUTPUT_BASENAME=axon_bson
+          cmake --build build-mongodb-client-sdk --parallel 4
+          cmake --install build-mongodb-client-sdk
+      - name: Separate adapter build and package
+        run: |
+          set -euo pipefail
+          export PATH="$PWD/build-mongodb-client-sdk/sdk/bin:$PATH"
+          cmake -S adapters/mongodb -B build-mongodb-adapter -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER=g++ -DCMAKE_PREFIX_PATH="$(cygpath -m "$PWD/build-mongodb-client-sdk/sdk");$(cygpath -m /ucrt64)" -DAXON_WARNINGS_AS_ERRORS=ON
+          cmake --build build-mongodb-adapter --parallel 4
+          ctest --test-dir build-mongodb-adapter -C Release --output-on-failure
+          cmake --build build-mongodb-adapter --config Release --target adapter_portable
+      - name: Download explicitly owned server fixture
+        run: |
+          set -euo pipefail
+          python tests/fetch_mongodb_prerequisites.py windows-server --destination fixture-mongodb
+      - name: Complete core suite and owned SCRAM TLS service
+        run: |
+          set -euo pipefail
+          export PATH="$PWD/build-mongodb-client-sdk/sdk/bin:$PATH"
+          adapter="$(cygpath -m "$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.1.0-windows-x64/bin/axon-db-mongodb.exe")"
+          server="$(cygpath -m "$PWD/fixture-mongodb/mongodb-win32-x86_64-windows-7.0.30/bin/mongod.exe")"
+          helper="$(cygpath -m "$PWD/build-mongodb-adapter/axon_mongodb_fixture_admin.exe")"
+          cmake -S . -B build-mongodb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DOPENSSL_ROOT_DIR="$(cygpath -m /ucrt64)" -DPython3_EXECUTABLE="$(cygpath -m "$(command -v python)")" -DAXON_STATIC_RUNTIME=ON -DAXON_WARNINGS_AS_ERRORS=ON -DAXON_MONGODB_ADAPTER_TEST_EXECUTABLE="$adapter" -DAXON_MONGODB_SERVER_EXECUTABLE="$server" -DAXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE="$helper"
+          cmake --build build-mongodb --parallel 4
+          ctest --test-dir build-mongodb -C Release --output-on-failure
+          cmake --build build-mongodb --config Release --target axon_portable
+      - name: Upload independent adapter candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mongodb-adapter-windows-${{ github.sha }}
+          path: build-mongodb-adapter/dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mongodb-windows-logs-${{ github.run_id }}
+          path: |
+            build-mongodb/Testing/Temporary/
+            build-mongodb-adapter/Testing/Temporary/
+          if-no-files-found: warn

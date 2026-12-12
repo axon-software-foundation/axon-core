@@ -214,7 +214,7 @@ AxonValue ExternalDataProcess::call(const std::string& method,const std::vector<
             const auto& ok=field(response,"ok");if(ok.kind!=V::Kind::Bool)fail("invalid response status");
             success=ok.b;
             if(success)result=decode(field(response,"value"));
-            else {message=text(response,"error");kind=text(response,"kind");if(kind!="sql"&&kind!="interrupted")fail("invalid response error kind");}
+            else {message=text(response,"error");kind=text(response,"kind");if(kind!="sql"&&kind!="data"&&kind!="interrupted")fail("invalid response error kind");}
         }catch(...){impl->stop();throw;}
         data_wire::remove(response_path);data_wire::remove(cancel_path);
         if(interruption)std::rethrow_exception(interruption);

@@ -78,10 +78,12 @@ break SQLite. Copied handles refer to the same resource; handles cannot cross in
 or processes and are not a security boundary. `db` remains an ordinary identifier, but `db->`
 is a native module namespace, like `file->` and `sql->`.
 
-Capability keys are `driver`, `execution`, `sql`, `transactions`, `bound_parameters`, `query_limits`,
-`cancellation`, `parquet`, `savepoints`. Execution is `embedded` for SQLite and `external_process`
+The existing capability keys are `driver`, `execution`, `sql`, `transactions`, `bound_parameters`, `query_limits`,
+`cancellation`, `parquet`, `savepoints`. Additional keys are `documents`, `aggregation`,
+`bulk_write`, `indexes`, `canonical_ejson`, `change_streams`; unsupported features are false. Execution is `embedded` for SQLite and `external_process`
 for DuckDB and PostgreSQL. Capabilities describe the driver, not connection health. SQLite reports savepoints; this DuckDB adapter reports Parquet but not savepoints.
-MongoDB, Redis and DynamoDB remain future adapters. PostgreSQL is implemented in unreleased source
+MongoDB document operations use an optional external adapter; see [MONGODB.md](MONGODB.md).
+Redis and DynamoDB remain future adapters. PostgreSQL is implemented in unreleased source
 with native $1 positional bindings, external service/client requirements and its own dialect/type contract. Shared lifecycle machinery does
 not mean translating SQL into NoSQL or accepting every backend operation.
 
@@ -221,8 +223,10 @@ changed by this work. See VALIDATION.md for evidence and platform limits.
 
 ## Non-relational implementation contract
 
-MongoDB is planned, not an implemented driver in this revision. The
+MongoDB CRUD, aggregation and indexes are implemented in unreleased source through an
+independent adapter; [MONGODB.md](MONGODB.md) is the implemented contract. The
 [non-relational proposal](proposals/NONRELATIONAL_DATA.md) defines the shared facade,
 external-service boundary, native/canonical type exchange and required real-service tests.
-Its proposed operations are not executable language reference examples. Generic dictionary
+The proposal also covers later milestones; transactions, bulk writes and change streams remain
+pending. Generic dictionary
 presence is available independently through [dict->has](DICTIONARIES.md).
