@@ -2522,7 +2522,7 @@ Value Interpreter::eval_task_call(AxonNode* node, EnvPtr env) {
     // Builtin modules: file, memory, storage, whisper
     static const std::vector<std::string> builtins = {
         "file", "memory", "storage", "whisper", "shell",
-        "csv", "json", "date", "pdf", "image", "codec", "hash", "ocr", "sleep", "print", "type", "http", "sql", "db"
+        "csv", "json", "dict", "date", "pdf", "image", "codec", "hash", "ocr", "sleep", "print", "type", "http", "sql", "db"
     };
     for (auto& b : builtins) {
         if (agent_name == b)
@@ -2608,6 +2608,18 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
                                       const std::string&         fn,
                                       const std::vector<Value>&  args,
                                       EnvPtr                     env) {
+    if (mod == "dict") {
+        if (fn != "has")
+            throw RaiseSignal{"DictError: dict->" + fn + ": unknown function"};
+        if (args.size() != 2)
+            throw RaiseSignal{"DictError: dict->has: expected exactly 2 arguments"};
+        if (args[0].kind != Value::Kind::Dict)
+            throw RaiseSignal{"DictError: dict->has: first argument must be a dictionary"};
+        if (args[1].kind != Value::Kind::String)
+            throw RaiseSignal{"DictError: dict->has: key must be a string"};
+        // Arguments are already evaluated values. Presence never inserts a key or tests its value.
+        return Value::from(args[0].dict.find(args[1].s) != args[0].dict.end());
+    }
     if (mod == "sql" || mod == "db" || (mod == "storage" && fn == "query")) {
         try {
             if ((mod == "sql" || mod == "db") && fn == "use") {

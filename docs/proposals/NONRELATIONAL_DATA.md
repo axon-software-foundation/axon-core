@@ -130,9 +130,10 @@ remain outside this contract in both modes. Preserve binary subtype, exact numer
 date milliseconds and ObjectId bytes in the supported round-trip tests.
 
 A missing field remains absent from the result dictionary; a present null remains a key with
-null. Existing Axon lookup alone cannot distinguish them. Add a separately tested generic
-`dict->has(document, key)` membership operation before publishing these examples; it must
-check key presence, not truthiness, and leave ordinary indexing semantics unchanged.
+null. Existing Axon lookup alone cannot distinguish them. The generic
+`dict->has(document, key)` membership operation is now implemented in unreleased source; it
+checks key presence, not truthiness, and leaves ordinary indexing semantics unchanged. See
+[the dictionary contract](../DICTIONARIES.md) and its executable acceptance example.
 Generated ObjectIds make native-mode results unrepresentable: applications using native mode
 must provide supported explicit IDs (for example strings), or choose canonical mode. Validate
 this requirement before writes; never discover it only after inserting an automatic ID.

@@ -224,4 +224,5 @@ changed by this work. See VALIDATION.md for evidence and platform limits.
 MongoDB is planned, not an implemented driver in this revision. The
 [non-relational proposal](proposals/NONRELATIONAL_DATA.md) defines the shared facade,
 external-service boundary, native/canonical type exchange and required real-service tests.
-Its proposed operations are not executable language reference examples.
+Its proposed operations are not executable language reference examples. Generic dictionary
+presence is available independently through [dict->has](DICTIONARIES.md).

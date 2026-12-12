@@ -278,7 +278,7 @@ if(BUILD_TESTING)
     foreach(case_name suites missing_suite failing_suite smoke flows
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
-            uncaught_raise function_raise caught_raise division_zero logical_short_circuit native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status
+            uncaught_raise function_raise caught_raise division_zero logical_short_circuit dictionary_presence dictionary_argument_error native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status
             task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors postgresql_config)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}

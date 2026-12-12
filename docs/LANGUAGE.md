@@ -5,6 +5,7 @@ All `axon` fences here are complete programs checked by `docs.examples` in CTest
 `run` markers mean execution with assertions and no external services; `check` markers mean
 syntax checking only. Provider-dependent behavior has separate evidence in [VALIDATION.md](VALIDATION.md).
 For native APIs, see [MODULES.md](MODULES.md).
+Stable-major syntax migration and maintenance policy is described in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Values, functions and control flow
 
