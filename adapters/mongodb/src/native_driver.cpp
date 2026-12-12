@@ -3,6 +3,7 @@
 #include "data_wire.h"
 #include <chrono>
 #include <cstdlib>
+#include <map>
 #include <mongoc/mongoc.h>
 #include <mutex>
 #include <set>

@@ -407,3 +407,9 @@ OpenSSL 4.1 client compatibility uses a pinned-source, idempotent patch with ori
 SHA256 guards. Run tests/test_mongodb_client_patch.py against the original SDK archive.
 `mongodb.managed_ip` additionally validates a real IP-SAN certificate and rejects an incorrect
 DNS identity. These cases complement the original DNS-SAN/trust/authentication acceptance.
+
+`mongodb.fixture_certificates` is registered with the managed MongoDB tests. It checks that
+the disposable CA and server leaf are distinct, the chain has server authentication purpose,
+and DNS/IP identities and untrusted CAs are rejected correctly. It also verifies independence
+from an unrelated OPENSSL_CONF. This regression protects Windows mongod from duplicate
+CA/leaf insertion; the real managed tests still establish server startup and client behavior.

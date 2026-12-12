@@ -241,6 +241,9 @@ if(BUILD_TESTING)
     set(AXON_MONGODB_SERVER_EXECUTABLE "" CACHE FILEPATH "Optional mongod for an owned SCRAM/TLS fixture")
     set(AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE "" CACHE FILEPATH "Test-only SDK helper from the independent adapter build")
     if(AXON_MONGODB_ADAPTER_TEST_EXECUTABLE AND AXON_MONGODB_SERVER_EXECUTABLE AND AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE)
+        add_test(NAME mongodb.fixture_certificates COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mongodb_fixture_tls.py")
+        set_tests_properties(mongodb.fixture_certificates PROPERTIES TIMEOUT 90)
         add_test(NAME mongodb.managed COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_mongodb_fixture.py"
             --mongod "${AXON_MONGODB_SERVER_EXECUTABLE}"

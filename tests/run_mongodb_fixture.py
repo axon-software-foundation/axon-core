@@ -21,18 +21,38 @@ def tls_files(root, ip_identity=False):
     conf = root / "openssl.cnf"
     identity = "IP:127.0.0.1" if ip_identity else "DNS:localhost"
     subject = "127.0.0.1" if ip_identity else "localhost"
-    conf.write_text("[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n"
-                    f"[dn]\nCN={subject}\n[ext]\nsubjectAltName={identity}\n"
-                    "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,digitalSignature,keyEncipherment,keyCertSign\n",
-                    encoding="utf-8")
+    # A CA and its signed leaf must be distinct certificates. Reusing a single
+    # self-signed CA as the server leaf fails in mongod's Windows TLS backend
+    # when it inserts both certificates into the same memory certificate store.
+    conf.write_text(
+        "[req]\ndistinguished_name=dn\nprompt=no\n"
+        f"[dn]\nCN={subject}\n"
+        "[ca]\nbasicConstraints=critical,CA:TRUE,pathlen:0\n"
+        "keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n"
+        f"[server]\nsubjectAltName={identity}\n"
+        "basicConstraints=critical,CA:FALSE\n"
+        "keyUsage=critical,digitalSignature,keyEncipherment\n"
+        "extendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\n"
+        "authorityKeyIdentifier=keyid,issuer\n", encoding="utf-8")
     env = dict(os.environ, OPENSSL_CONF=str(conf))
-    subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
-                    "-config", str(conf), "-keyout", str(root / "server.key"),
-                    "-out", str(root / "server.crt")], env=env, check=True,
-                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+    commands = [
+        ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+         "-config", str(conf), "-extensions", "ca", "-subj", "/CN=Axon fixture CA",
+         "-keyout", str(root / "ca.key"), "-out", str(root / "ca.crt")],
+        ["req", "-new", "-newkey", "rsa:2048", "-nodes", "-config", str(conf),
+         "-keyout", str(root / "server.key"), "-out", str(root / "server.csr")],
+        ["x509", "-req", "-in", str(root / "server.csr"), "-CA", str(root / "ca.crt"),
+         "-CAkey", str(root / "ca.key"), "-set_serial", "2", "-days", "2",
+         "-extfile", str(conf), "-extensions", "server", "-out", str(root / "server.crt")],
+    ]
+    for command in commands:
+        completed = subprocess.run([openssl, *command], env=env, capture_output=True,
+                                   text=True, errors="replace", timeout=30)
+        if completed.returncode:
+            raise RuntimeError("MongoDB fixture certificate generation failed: " + completed.stderr)
     pem = root / "server.pem"
     pem.write_bytes((root / "server.key").read_bytes() + (root / "server.crt").read_bytes())
-    return pem, root / "server.crt"
+    return pem, root / "ca.crt"
 
 
 def main():

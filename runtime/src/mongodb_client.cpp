@@ -3,6 +3,7 @@
 #include "mongodb_config.h"
 #include <condition_variable>
 #include <cstdlib>
+#include <map>
 #include <mutex>
 #include <set>
 namespace axon {

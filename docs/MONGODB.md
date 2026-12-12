@@ -217,7 +217,10 @@ collections or the operator's database. An owned fixture removes its whole tempo
 `tests/run_mongodb_fixture.py --mongod <mongod> --admin-helper <test-helper> --axon <axon>
 --adapter <adapter> --tls` starts a separate loopback instance on an ephemeral port and temporary
 dbpath. It bootstraps a temporary SCRAM user through the localhost exception, generates its own
-OpenSSL configuration/CA/certificate and tests verified TLS. It never reuses a service's existing
+OpenSSL configuration, a temporary CA and a distinct CA-signed server certificate (CA:FALSE,
+serverAuth and a DNS or IP SAN). Reusing the CA certificate as the server leaf causes duplicate
+certificate insertion in the Windows server TLS backend. No OS trust-store changes are needed.
+The fixture tests verified TLS. It never reuses a service's existing
 data path, password or port and stops only its own process. The helper is test-only and not installed.
 Configure the three AXON_MONGODB_* fixture paths described in CMakeLists.txt to register mongodb.managed.
 
