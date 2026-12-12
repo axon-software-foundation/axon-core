@@ -43,6 +43,29 @@ Additional implemented methods include string `contains`, `startswith`, `endswit
 Do not assume a string `.tostr()` conversion: the current numeric `.tostr()` implementation
 is distinct from string methods.
 
+## Dictionary key presence
+
+`dict->has(document, key)` returns a bool for an exact string key. Present null, false, zero,
+empty strings and empty containers all count as present. No key is inserted and no nested
+path is traversed. Invalid arity/types and unknown dict calls raise catchable `DictError:`.
+`dict` remains an ordinary variable name; `dict->` is a native module namespace.
+See [DICTIONARIES.md](DICTIONARIES.md) for semantics and the executable acceptance example.
+
+<!-- axon-check: run -->
+```axon
+main {
+    record = {"score":null, "enabled":false, "items":[]}
+    if dict->has(record, "score") != true { raise "present null" }
+    if dict->has(record, "enabled") != true { raise "present false" }
+    if dict->has(record, "absent") != false { raise "absent key" }
+    if record["absent"] != null { raise "existing indexing contract" }
+    if dict->has(record, "absent") { raise "lookup inserted a key" }
+    try { dict->has(record, 42) } catch err {
+        if err != "DictError: dict->has: key must be a string" { raise err }
+    }
+}
+```
+
 ## JSON, CSV and files
 
 <!-- axon-check: run -->

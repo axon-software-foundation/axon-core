@@ -1,0 +1,106 @@
+# Service-free dictionary presence acceptance. No database, Python or model required.
+flow Presence { debug=false }
+
+func expect_dict_error(message, action) {
+    caught = false
+    try { action() } catch err {
+        if err != message { raise "Unexpected error: " + err }
+        caught = true
+    }
+    if caught == false { raise "Expected DictError" }
+}
+
+func inspect_record(record) {
+    if dict->has(record, "score") == false { return "missing" }
+    if record["score"] == null { return "explicit null" }
+    return "provided"
+}
+
+func independent_presence() {
+    record = {"value":null}
+    expect_dict_error("DictError: dict->has: key must be a string", func() { dict->has(record, 0) })
+    if dict->has(record, "absent") { raise "Missing key appeared after recovery" }
+    return dict->has(record, "value")
+}
+
+main {
+    # Optional data: distinguish no field from an intentionally empty field.
+    if inspect_record({}) != "missing" { raise "Missing field" }
+    if inspect_record({"score":null}) != "explicit null" { raise "Null field" }
+    if inspect_record({"score":0}) != "provided" { raise "Zero field" }
+    if dict->has({}, "anything") != false { raise "Empty dictionary" }
+    print("PASS 01: missing versus present null")
+
+    record = {"null":null, "false":false, "zero":0, "text":"", "list":[], "dict":{}}
+    for key in ["null", "false", "zero", "text", "list", "dict"] {
+        if dict->has(record, key) != true { raise "Presence used truthiness: " + key }
+        if typeof(dict->has(record, key)) != "bool" { raise "Presence result type" }
+    }
+    print("PASS 02: all false-like values remain present")
+
+    record = {"":1, "0":2, "true":3, "Key":4, "a.b":5, "nested":{"child":null}, "niño":6}
+    nul_key = json->parse("\"a\\u0000b\"")
+    record[nul_key] = 7
+    for key in ["", "0", "true", "Key", "a.b", "niño", nul_key] {
+        if dict->has(record, key) != true { raise "Exact key lookup" }
+    }
+    if dict->has(record, "key") { raise "Case folding" }
+    if dict->has(record, "a") { raise "NUL/dotted key truncation" }
+    if dict->has(record, "nested.child") { raise "Unexpected path traversal" }
+    if dict->has(record["nested"], "child") != true { raise "Nested dictionary" }
+    print("PASS 03: exact string keys, Unicode, NUL and explicit nesting")
+
+    before = json->stringify(record)
+    if record["not present"] != null { raise "Existing missing-index behavior" }
+    if dict->has(record, "not present") { raise "Read inserted a missing field" }
+    if json->stringify(record) != before { raise "Presence/read mutated the dictionary" }
+    record["new"] = null
+    if dict->has(record, "new") != true { raise "Assignment of null lost its key" }
+    print("PASS 04: no mutation and unchanged indexing")
+
+    expect_dict_error("DictError: dict->has: expected exactly 2 arguments", func() { dict->has() })
+    expect_dict_error("DictError: dict->has: expected exactly 2 arguments", func() { dict->has({}) })
+    expect_dict_error("DictError: dict->has: expected exactly 2 arguments", func() { dict->has({}, "x", true) })
+    for invalid in [null, false, 0, "{}", []] {
+        expect_dict_error("DictError: dict->has: first argument must be a dictionary", func() { dict->has(invalid, "x") })
+    }
+    for invalid in [null, false, 0, [], {}] {
+        expect_dict_error("DictError: dict->has: key must be a string", func() { dict->has({}, invalid) })
+    }
+    expect_dict_error("DictError: dict->unknown: unknown function", func() { dict->unknown() })
+    if dict->has({"ok":false}, "ok") != true { raise "Valid lookup after errors" }
+    print("PASS 05: strict arity, types, unknown calls and recovery")
+
+    # Argument expressions retain their ordinary source-order evaluation, including invalid calls.
+    calls = []
+    make_record = func() { calls.append("record") return {"ok":null} }
+    make_key = func() { calls.append("key") return "ok" }
+    if dict->has(make_record(), make_key()) != true { raise "Computed arguments" }
+    if calls.join(",") != "record,key" { raise "Argument evaluation order/count" }
+    invalid_key = func() { calls.append("invalid") return false }
+    expect_dict_error("DictError: dict->has: key must be a string", func() { dict->has(make_record(), invalid_key()) })
+    if calls.join(",") != "record,key,record,invalid" { raise "Invalid-call evaluation order" }
+    print("PASS 06: expressions evaluate once in source order")
+
+    parsed = json->parse('{"contact":null,"profile":{"enabled":false},"rows":[{"count":0},{}]}')
+    if dict->has(parsed, "contact") != true { raise "JSON null key" }
+    if dict->has(parsed["profile"], "enabled") != true { raise "JSON false key" }
+    if dict->has(parsed["rows"][0], "count") != true { raise "JSON row key" }
+    if dict->has(parsed["rows"][1], "count") { raise "JSON missing row key" }
+    copy = json->parse(json->stringify(parsed))
+    if dict->has(copy, "contact") != true { raise "JSON round-trip key" }
+    if dict->has(copy, "$oid") { raise "Unexpected typed wrapper" }
+    tagged = {"$oid":"ordinary dictionary", "__result__":null}
+    if dict->has(tagged, "$oid") != true { raise "Special-looking key" }
+    print("PASS 07: JSON records and ordinary special-looking keys")
+
+    parallel { left = independent_presence() right = independent_presence() }
+    if left != true or right != true { raise "Parallel presence/recovery" }
+    print("PASS 08: independent parallel calls")
+
+    dict = {"value":null}
+    if dict->has(dict, "value") != true { raise "dict identifier became reserved" }
+    if dict["value"] != null { raise "Ordinary dict variable" }
+    print("PASS 09: ordinary variable names and module dispatch")
+    print("PASS dictionary presence acceptance")
+}

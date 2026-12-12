@@ -383,3 +383,12 @@ the held backend PID and a fresh valid connection after each rejection. The nati
 Docker SCRAM jobs run this automatically via run_postgresql_acceptance.py. Caller configuration
 names are removed only from isolated test copies. No production DB, user or connection is created.
 No core CTest count increases: these cases extend the existing managed/real-service harness.
+
+## Dictionary presence acceptance
+
+`cli.dictionary_presence` executes the nine asserted groups in
+`examples/validation/dictionary_presence.axon` without a model, Python or database service.
+`cli.dictionary_argument_error` checks the nonzero CLI exit and uncaught DictError diagnostic.
+Interpreter tests additionally check bool results, exact keys, nonmutation and recovery.
+The executable MODULES.md dictionary example is included in `docs.examples`.
+These tests do not establish MongoDB support or exhaustive correctness of unrelated modules.

@@ -41,3 +41,9 @@ additional document/key-value engines need capability-specific contracts. Shell
 arguments/environment/stdin, MCP, gRPC, scraping, additional providers, context/RAG automation,
 training and mesh stay visible in ROADMAP.md. Prefer native computation and compact context
 transfer when implementing them, so local work reduces unnecessary model-token consumption.
+
+## Future major-version changes
+
+Follow [COMPATIBILITY.md](COMPATIBILITY.md) before a stable syntax/API break: a new major
+version, migration evidence and an explicitly maintained previous stable line. No 1.x/2.x
+release or long-term-support period is established by the current prerelease work.

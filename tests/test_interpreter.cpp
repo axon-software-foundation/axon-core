@@ -1747,6 +1747,51 @@ void test_flow_database_error_identifies_flow_alias_and_option() {
     ASSERT_EQ(caught,true);
 }
 
+// Presence is different from a missing-index null result and from value truthiness.
+void test_dictionary_presence_values_and_nonmutation() {
+    auto value = run(R"AXON(
+        flow F {debug=false}
+        main {
+            record={"null":null,"false":false,"zero":0,"empty":"","list":[],"dict":{}}
+            for key in ["null","false","zero","empty","list","dict"] {
+                if dict->has(record,key)!=true {raise "present false-like value"}
+            }
+            before=json->stringify(record)
+            if dict->has(record,"missing") || record["missing"]!=null {raise "missing key"}
+            if json->stringify(record)!=before {raise "read mutated dictionary"}
+            return dict->has(record,"null")
+        }
+    )AXON");
+    ASSERT_TRUE(value.kind == Value::Kind::Bool && value.b);
+}
+
+void test_dictionary_presence_exact_keys() {
+    auto value = run(R"AXON(
+        flow F {debug=false}
+        main {
+            record={"":null,"0":false,"Key":0,"a.b":[],"nested":{"x":null},"niño":{}}
+            key=json->parse("\"a\\u0000b\"") record[key]=null
+            for present in ["","0","Key","a.b","niño",key] {
+                if dict->has(record,present)!=true {raise "exact key"}
+            }
+            if dict->has(record,"key") || dict->has(record,"a") || dict->has(record,"nested.x") {raise "coercion/path"}
+            return dict->has(record["nested"],"x")
+        }
+    )AXON");
+    ASSERT_TRUE(value.kind == Value::Kind::Bool && value.b);
+}
+
+void test_dictionary_presence_errors_and_recovery() {
+    for (const std::string call : {"dict->has()", "dict->has({})", "dict->has({},\"x\",0)",
+                                  "dict->has(null,\"x\")", "dict->has([],\"x\")", "dict->has({},false)",
+                                  "dict->has({},42)", "dict->unknown()"}) {
+        auto value = run("flow F {debug=false} main { caught=false try { " + call +
+                         " } catch err { if err.find(\"DictError: dict->\")!=0 {raise err} caught=true } "
+                         "if caught==false {raise \"expected DictError\"} return dict->has({\"ok\":null},\"ok\") }");
+        ASSERT_TRUE(value.kind == Value::Kind::Bool && value.b);
+    }
+}
+
 int main() {
     std::cout << "═══════════════════════════════════════════\n";
     std::cout << "  Axon Interpreter Tests\n";
@@ -1760,6 +1805,9 @@ int main() {
     TEST(string_concat);
 
     std::cout << "\n── Variables ───────────────────────────────\n";
+    TEST(dictionary_presence_values_and_nonmutation);
+    TEST(dictionary_presence_exact_keys);
+    TEST(dictionary_presence_errors_and_recovery);
     TEST(variable_assignment);
     TEST(variable_reassign);
 

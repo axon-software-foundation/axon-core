@@ -96,3 +96,11 @@ Ollama/llama3.2 call. Both source and portable layouts include the runner and ex
   use of an existing and a new connection in the same execution. Run through
   tests/run_postgresql_acceptance.py, which creates the isolated case files from your test profile.
   Password-rejection coverage requires --scram-checks and an actual password-authenticated service.
+
+### Dictionary presence
+
+`validation/dictionary_presence.axon` runs without services or Python. Nine asserted groups
+cover missing versus null, false-like values, exact keys (Unicode/NUL included), unchanged
+indexing, strict errors and recovery, argument evaluation, JSON structures, parallel calls
+and ordinary variable names. It is registered as `cli.dictionary_presence` in CTest.
+It prepares generic structures for future non-relational connectors; it does not connect to MongoDB.

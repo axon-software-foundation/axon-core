@@ -16,6 +16,7 @@ correctness. **Published** requires actual downloadable artifacts. Historical ph
 | Basic task/agent graphs | Selected chains validated | `test_task_graph_input_contract`, `test_graph_execution_order`; complete policies not certified |
 | Post-delays | Implemented, measured tests | Task/agent/flow success paths; delays are not deadlines |
 | Ollama generation | Adapter implemented; manual integration evidence | Live generation is manual; transport fixtures run in CI; missing services raise ProviderError |
+| Dictionary key presence | Implemented in unreleased source | Exact string keys via dict->has; missing differs from present null/false/zero; catchable DictError; examples/validation/dictionary_presence.axon |
 | JSON/CSV/files/regex/dates | Implemented; selected Markdown execution checks | See `docs/MODULES.md`; malformed-input and calendar edge cases need broader coverage |
 | SHA-256, MD5, codecs | Implemented; known vectors/roundtrips | SHA-1/SHA-512 explicitly unsupported |
 | Key-value memory | Implemented; selected checks | String values, explicit persistence; no automatic typed object storage |

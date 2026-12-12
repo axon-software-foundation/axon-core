@@ -73,8 +73,8 @@ PostgreSQL service connections are implemented in unreleased source and need pla
 MongoDB is next, preserving explicit configuration in flows, main and functions and the documented
 operator-managed service boundary (EXTERNAL_SERVICES.md). The
 [non-relational contract proposal](proposals/NONRELATIONAL_DATA.md) separates native structure
-exchange from explicit canonical BSON type preservation and defines the acceptance gates;
-it does not implement MongoDB or change the current SQL API.
+exchange from explicit canonical BSON type preservation. Generic dictionary presence is now
+implemented; MongoDB operations and codec remain pending. Preserve the current SQL API.
 Redis/DynamoDB and Arrow remain proposed adapters/capabilities. Each backend must report its real
 capabilities; a common facade does not imply interchangeable SQL/NoSQL semantics. See INTEROP.md for the current connection and transaction contract.
 Specify remaining regex/error semantics and unsupported hashes without changing existing contracts silently.
@@ -105,3 +105,7 @@ Web code requires its own review; this Core change does not update hosting or de
 
 New feature proposals may refine these blocks. Mentioning a feature does not mark it implemented
 or commit it to the next alpha.
+
+Compatibility across future stable major versions follows [COMPATIBILITY.md](COMPATIBILITY.md):
+plan migration and maintenance of the previous stable line before introducing breaking syntax.
+This does not change the current prerelease version or create a supported 1.x/2.x branch.

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Native `dict->has(document, key)` checks exact string-key presence without mutation or
+  value coercion, with catchable DictError diagnostics, service-free Axon acceptance and
+  executable documentation. Existing dictionary indexing and ordinary identifiers remain unchanged.
+- Non-relational data contract proposal and future stable-major compatibility policy;
+  MongoDB operations remain pending and no release version changes in this delivery.
+
 ### Fixed
 
 - Keep the external PostgreSQL adapter alive when pre-authentication/OS diagnostics contain
