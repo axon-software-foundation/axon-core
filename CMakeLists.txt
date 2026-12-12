@@ -237,6 +237,23 @@ if(BUILD_TESTING)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.cmake")
         set_tests_properties(cli.postgresql PROPERTIES TIMEOUT 60)
     endif()
+    set(AXON_MONGODB_ADAPTER_TEST_EXECUTABLE "" CACHE FILEPATH "Independent MongoDB adapter for real service acceptance")
+    set(AXON_MONGODB_SERVER_EXECUTABLE "" CACHE FILEPATH "Optional mongod for an owned SCRAM/TLS fixture")
+    set(AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE "" CACHE FILEPATH "Test-only SDK helper from the independent adapter build")
+    if(AXON_MONGODB_ADAPTER_TEST_EXECUTABLE AND AXON_MONGODB_SERVER_EXECUTABLE AND AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE)
+        add_test(NAME mongodb.managed COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_mongodb_fixture.py"
+            --mongod "${AXON_MONGODB_SERVER_EXECUTABLE}"
+            --admin-helper "${AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE}"
+            --axon $<TARGET_FILE:axon> --adapter "${AXON_MONGODB_ADAPTER_TEST_EXECUTABLE}" --tls)
+        set_tests_properties(mongodb.managed PROPERTIES TIMEOUT 240)
+        add_test(NAME mongodb.managed_ip COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_mongodb_fixture.py"
+            --mongod "${AXON_MONGODB_SERVER_EXECUTABLE}"
+            --admin-helper "${AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE}"
+            --axon $<TARGET_FILE:axon> --adapter "${AXON_MONGODB_ADAPTER_TEST_EXECUTABLE}" --tls --tls-ip)
+        set_tests_properties(mongodb.managed_ip PROPERTIES TIMEOUT 240)
+    endif()
     add_test(NAME sql.native COMMAND axon_test_sql)
     set_tests_properties(sql.native PROPERTIES TIMEOUT 30)
     foreach(case_name registry_type alias_type empty_alias missing_driver missing_database legacy_flat_config option_type unsupported_driver
@@ -279,7 +296,7 @@ if(BUILD_TESTING)
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
             uncaught_raise function_raise caught_raise division_zero logical_short_circuit dictionary_presence dictionary_argument_error native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status
-            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors postgresql_config)
+            task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors postgresql_config mongodb_config)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}
                 "-DAXON_EXE=$<TARGET_FILE:axon>"

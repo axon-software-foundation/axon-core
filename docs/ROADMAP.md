@@ -70,11 +70,12 @@ registries and pure sql->validate shipped in alpha.2 and retain focused acceptan
 The shared db-> API and optional external DuckDB adapter are implemented in unreleased source.
 DuckDB stays outside the core build and package; exact-commit platform acceptance remains required.
 PostgreSQL service connections are implemented in unreleased source and need platform acceptance.
-MongoDB is next, preserving explicit configuration in flows, main and functions and the documented
-operator-managed service boundary (EXTERNAL_SERVICES.md). The
-[non-relational contract proposal](proposals/NONRELATIONAL_DATA.md) separates native structure
-exchange from explicit canonical BSON type preservation. Generic dictionary presence is now
-implemented; MongoDB operations and codec remain pending. Preserve the current SQL API.
+MongoDB CRUD, read-only aggregation, ordered indexes and native/canonical BSON exchange are
+implemented in unreleased source through a separate client adapter; see [MONGODB.md](MONGODB.md).
+Retain explicit configuration in flows, main and functions and the operator-managed service
+boundary. The [non-relational proposal](proposals/NONRELATIONAL_DATA.md) still governs later
+milestones: replica-set transactions, bulk writes and change streams remain pending. Native
+platform/extracted-package acceptance must pass before a new beta; the current SQL API is preserved.
 Redis/DynamoDB and Arrow remain proposed adapters/capabilities. Each backend must report its real
 capabilities; a common facade does not imply interchangeable SQL/NoSQL semantics. See INTEROP.md for the current connection and transaction contract.
 Specify remaining regex/error semantics and unsupported hashes without changing existing contracts silently.

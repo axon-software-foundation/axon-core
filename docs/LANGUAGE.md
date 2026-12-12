@@ -9,7 +9,7 @@ Stable-major syntax migration and maintenance policy is described in [COMPATIBIL
 
 ## Values, functions and control flow
 
-Values are `string`, `number` (stored as a double), `bool`, `null`, `list` and `dict`.
+Values are `string`, `number` (stored as a double), `bool`, `null`, `list`, `dict` and binary `bytes`.
 `typeof(value)` returns those names. Functions currently use an internal dictionary representation,
 so `typeof(function)` returns `dict`; do not depend on its internal fields.
 Use `#` or `/* ... */` for comments. Undefined variables produce runtime errors.

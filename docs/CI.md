@@ -120,3 +120,18 @@ must provide the configured server tools; absence is a job failure, never a sile
 The general external-transport test adds byte-exact multiline frames and Windows sharing-lock and
 parent-budget regressions. Its fake protocol worker remains test-only; real PostgreSQL acceptance
 continues to use an actual server. No workflow result is claimed until its PR job has run.
+
+## Independent MongoDB connector
+
+`.github/workflows/mongodb-adapter.yml` builds/tests the separate client adapter on Linux and
+Windows UCRT64, extracts its archive, then runs the complete core suite with an owned SCRAM/TLS
+MongoDB fixture. Pinned prerequisites are explicitly downloaded with SHA256 checks by a test-only
+script; no core configure/build step downloads a MongoDB client/server. Linux builds client 2.5.8
+outside the core; Windows builds an isolated OpenSSL-backed client with distinct runtime library
+basenames to avoid loading a system Schannel DLL. Neither operation belongs to the base build. The fixture uses 7.0.30.
+The adapter runtime SDK remains an external dependency; it is not hidden inside the core archive.
+The fixture bootstrap helper is never installed. The existing SQL/HTTP/Python/core jobs remain active.
+
+The explicit MongoDB prerequisite step applies the reviewed OpenSSL 4.1 compatibility patch
+and runs its source-integrity/idempotence tests before SDK compilation. Warnings stay errors.
+Both DNS-SAN and IP-SAN real-service fixtures run through CTest when MongoDB paths are configured.

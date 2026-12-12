@@ -1,0 +1,164 @@
+# Real external MongoDB acceptance. Use tests/run_mongodb_acceptance.py to prepare the profile.
+# The runner uses a unique collection prefix; never use a production database for acceptance.
+flow MongoExample {
+    debug=false
+    database={"records":{"driver":"mongodb","database":"axon_demo","connection_string_env":"AXON_MONGODB_URI"}}
+}
+func expect_data_error(action) {
+    caught=false
+    try { action() } catch err {
+        if err.find("DataError:")!=0 {raise err}
+        caught=true
+    }
+    if caught==false {raise "Expected DataError"}
+}
+func expect_connection_error(action) {
+    caught=false
+    try {action()} catch err {
+        # Selection/TLS failure may reach the host's connection deadline first on a busy machine.
+        if err.find("DataError:")!=0 and err.find("TimeoutError:")!=0 {raise err}
+        caught=true
+    }
+    if caught==false {raise "Expected connection failure"}
+}
+func independent(config, collection, id) {
+    connection=db->connect(config)
+    db->insert_one(connection,collection,{"_id":id,"branch":id})
+    row=db->find_one(connection,collection,{"_id":id})
+    db->close(connection)
+    return row["branch"]
+}
+main {
+    fixture=file->read("mongodb-config.json")
+    if typeof(fixture)!="dict" {raise "Use run_mongodb_acceptance.py to prepare mongodb-config.json"}
+    config=fixture["connection"]
+    collection=fixture["prefix"]
+    typed_collection=collection+"_typed"
+    named=config
+    named["name"]=collection
+    connection=db->connect(named)
+    caps=db->capabilities(connection)
+    if caps["driver"]!="mongodb" or caps["execution"]!="external_process" {raise "Driver identity"}
+    if caps["documents"]!=true or caps["aggregation"]!=true or caps["indexes"]!=true {raise "Missing implemented capability"}
+    if caps["sql"] or caps["transactions"] or caps["bulk_write"] or caps["change_streams"] or caps["cancellation"] {raise "Unsupported capability advertised"}
+    if db->is_open(db->connection(collection))!=true {raise "Named connection"}
+    if db->validate(MongoExample.database["records"])!=true {raise "Pure flow registry"}
+    expect_data_error(func(){db->query(connection,"SELECT 1")})
+    local=db->connect({"driver":"sqlite","database":":memory:"})
+    expect_data_error(func(){db->find(local,collection)})
+    payload=db->query(local,"SELECT X'0001FF' AS payload")[0]["payload"]
+    db->close(local)
+    print("PASS 01: real external connection, capabilities, registry and SQLite isolation")
+
+    inserted=db->insert_one(connection,collection,{"_id":"a","group":"math","score":20,"optional":null,"enabled":false,"nested":{"tags":["álgebra",null,{}]},"binary":payload})
+    if inserted["acknowledged"]!=true or inserted["inserted_id"]!="a" {raise "Insert result"}
+    row=db->find_one(connection,collection,{"_id":"a"})
+    if dict->has(row,"optional")!=true or row["optional"]!=null or dict->has(row,"absent") {raise "Missing/null contract"}
+    if row["nested"]["tags"][0]!="álgebra" or row["enabled"]!=false {raise "Nested/false data"}
+    if typeof(row["binary"])!="bytes" {raise "Binary transfer"}
+    local=db->connect({"driver":"sqlite","database":":memory:"})
+    if db->query(local,"SELECT hex(?) AS value",[row["binary"]])[0]["value"]!="0001FF" {raise "Binary content changed"}
+    db->close(local)
+    if db->find_one(connection,collection,{"_id":"absent"})!=null {raise "No match"}
+    if db->find(connection,collection,{"_id":"absent"}).size()!=0 {raise "Empty list"}
+    expect_data_error(func(){db->insert_one(connection,collection,{"missing":"id"})})
+    print("PASS 02: CRUD insert/read, nested structures, binary and missing versus null")
+
+    db->insert_one(connection,collection,{"_id":"b","group":"math","score":22})
+    updated=db->update_one(connection,collection,{"_id":"a"},{"$set":{"score":21}})
+    if updated["matched_count"]!=1 or updated["modified_count"]!=1 {raise "Update counts"}
+    replacement=db->replace_one(connection,collection,{"_id":"a"},{"_id":"a","group":"math","score":20,"optional":null})
+    if replacement["matched_count"]!=1 {raise "Replace count"}
+    if dict->has(db->find_one(connection,collection,{"_id":"a"}),"binary") {raise "Replacement did not replace"}
+    print("PASS 03: explicit update and replacement")
+
+    rows=db->find(connection,collection,{"group":"math"},{"sort":[["score",-1]],"projection":{"_id":1,"score":1},"limit":1})
+    if rows.size()!=1 or rows[0]["_id"]!="b" or dict->has(rows[0],"group") {raise "Sort/projection/limit"}
+    expect_data_error(func(){db->find(connection,collection,{}, {"max_rows":1})})
+    expect_data_error(func(){db->find(connection,collection,{}, {"max_bytes":8})})
+    if db->find_one(connection,collection,{"_id":"a"})["score"]!=20 {raise "Cursor recovery"}
+    print("PASS 04: bounded cursor, projection, ordered sort and recovery")
+
+    rows=db->aggregate(connection,collection,[{"$match":{"group":"math"}},{"$group":{"_id":"$group","total":{"$sum":"$score"},"count":{"$sum":1}}}])
+    if rows.size()!=1 or rows[0]["total"]!=42 or rows[0]["count"]!=2 {raise "Real local aggregation"}
+    context={"subject":rows[0]["_id"],"total":rows[0]["total"],"services":rows[0]["count"]}
+    print("Compact context ready for an optional model: ",json->stringify(context))
+    expect_data_error(func(){db->aggregate(connection,collection,[{"$out":collection+"_forbidden"}])})
+    expect_data_error(func(){db->find(connection,collection,{"$where":"return true"})})
+    print("PASS 05: aggregation prepares compact context without a model")
+
+    db->create_index(connection,collection,[["score",-1],["group",1]],{"name":"axon_ordered_index"})
+    indexes=db->list_indexes(connection,collection)
+    seen=false
+    for descriptor in indexes {
+        if descriptor["name"]=="axon_ordered_index" {
+            if descriptor["keys"][0][0]!="score" or descriptor["keys"][1][0]!="group" {raise "Index key order"}
+            seen=true
+        }
+    }
+    if seen==false {raise "Index was not created"}
+    db->drop_index(connection,collection,"axon_ordered_index")
+    expect_data_error(func(){db->drop_index(connection,collection,"*")})
+    expect_data_error(func(){db->insert_one(connection,collection,{"_id":"a"})})
+    if db->find_one(connection,collection,{"_id":"a"})["score"]!=20 {raise "Duplicate key broke connection"}
+    print("PASS 06: ordered indexes and duplicate-key recovery")
+
+    ejson={"encoding":"canonical_ejson"}
+    typed={"_id":{"$oid":"507f1f77bcf86cd799439011"},"long":{"$numberLong":"9223372036854775807"},"amount":{"$numberDecimal":"123.4500"},"date":{"$date":{"$numberLong":"-1"}},"uuid":{"$binary":{"base64":"AAECAwQFBgcICQoLDA0ODw==","subType":"04"}},"nested":[{"value":null}]}
+    db->insert_one(connection,typed_collection,typed,ejson)
+    row=db->find_one(connection,typed_collection,{"_id":typed["_id"]},ejson)
+    if row["long"]["$numberLong"]!="9223372036854775807" or row["amount"]["$numberDecimal"]!="123.4500" {raise "Exact numeric type/value"}
+    if row["date"]["$date"]["$numberLong"]!="-1" or row["uuid"]["$binary"]["subType"]!="04" {raise "Date/binary subtype"}
+    if row["_id"]["$oid"]!="507f1f77bcf86cd799439011" {raise "ObjectId"}
+    expect_data_error(func(){db->find(connection,typed_collection)})
+    if db->find_one(connection,collection,{"_id":"a"})["score"]!=20 {raise "Conversion failure broke connection"}
+    print("PASS 07: exact BSON types and native conversion rejection")
+
+    generated=db->insert_one(connection,typed_collection,{"description":"generated id"},ejson)
+    generated_id=generated["inserted_id"]
+    if typeof(generated_id["$oid"])!="string" {raise "Generated ObjectId"}
+    if db->find_one(connection,typed_collection,{"_id":generated_id},ejson)["description"]!="generated id" {raise "Generated id lookup"}
+    upsert=db->update_one(connection,typed_collection,{"_id":"upsert"},{"$set":{"value":{"$numberLong":"9007199254740992"}}},{"encoding":"canonical_ejson","upsert":true})
+    if upsert["upserted_id"]!="upsert" {raise "Upsert result"}
+    expect_data_error(func(){db->update_one(connection,collection,{"_id":"unused"},{"$set":{"value":1}},{"upsert":true})})
+    expect_data_error(func(){db->insert_one(connection,typed_collection,{"_id":"bad","x":{"$oid":"invalid"}},ejson)})
+    expect_data_error(func(){db->insert_one(connection,typed_collection,{"_id":"bad","x":42},ejson)})
+    if db->find_one(connection,typed_collection,{"_id":"bad"},ejson)!=null {raise "Invalid document was written"}
+    print("PASS 08: generated identifiers, explicit upsert and pre-write validation")
+
+    parallel { left=independent(config,collection,"left") right=independent(config,collection,"right") }
+    if left!="left" or right!="right" {raise "Independent parallel sessions"}
+    print("PASS 09: independent service connections in parallel")
+
+    if dict->has(fixture,"negative_configs") {
+        for bad in fixture["negative_configs"] {
+            expect_connection_error(func(){db->connect(bad)})
+            if db->find_one(connection,collection,{"_id":"a"})["score"]!=20 {raise "Rejected connection broke held session"}
+            temporary=db->connect(config)
+            db->close(temporary)
+        }
+        if dict->has(fixture,"readonly_config") {
+            restricted=db->connect(fixture["readonly_config"])
+            if db->find_one(restricted,collection,{"_id":"a"})["score"]!=20 {raise "Authorized read"}
+            expect_data_error(func(){db->insert_one(restricted,collection,{"_id":"forbidden"})})
+            if db->find_one(restricted,collection,{"_id":"a"})["score"]!=20 {raise "Permission error broke read session"}
+            if db->find_one(connection,collection,{"_id":"forbidden"})!=null {raise "Unauthorized write occurred"}
+            db->close(restricted)
+        }
+        print("PASS 10: rejected authentication/TLS/endpoints and unauthorized writes preserve healthy sessions")
+    } else {print("SKIP negative service profiles; use the managed fixture for authentication and TLS cases")}
+
+    for id in ["a","b","left","right"] {
+        removed=db->delete_one(connection,collection,{"_id":id})
+        if removed["deleted_count"]!=1 {raise "Native cleanup count"}
+    }
+    for id in [typed["_id"],generated_id,"upsert"] {
+        if db->delete_one(connection,typed_collection,{"_id":id},ejson)["deleted_count"]!=1 {raise "Typed cleanup count"}
+    }
+    if db->find(connection,collection).size()!=0 or db->find(connection,typed_collection,{},ejson).size()!=0 {raise "Generated records not cleaned up"}
+    if db->close(connection)!=true or db->close(connection)!=false or db->is_open(connection)!=false {raise "Close lifecycle"}
+    reopened=db->connect(named)
+    db->close(reopened)
+    print("PASS 11: explicit cleanup and reusable connection name")
+    print("PASS MongoDB service acceptance")
+}

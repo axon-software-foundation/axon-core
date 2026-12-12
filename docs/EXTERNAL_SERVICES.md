@@ -43,7 +43,7 @@ they do not become runtime service installers.
 | Shell | Compatible installed host shell and invoked commands | Host process environment and shell dialect |
 | Ollama | Running external Ollama service and downloaded model | Configured provider endpoint/model within implemented provider support |
 | Tesseract OCR | Installed executable and language data | Executable/PATH and installed language packs |
-| MongoDB (planned) | Owner-managed MongoDB service/cluster, database/account, network and TLS | Connection URI/endpoint through a future capability-specific connector |
+| MongoDB (unreleased source) | Owner-managed service/cluster, permissions, independent axon-db-mongodb and C client runtime | MongoDB URI/environment reference; document operations via db->; see MONGODB.md |
 | MCP/gRPC/other transports (planned) | Implemented compatible external server and its credentials/network policy | Protocol-specific endpoint after that connector is implemented |
 
 This table does not turn planned drivers into working modules. See FEATURES.md and the module

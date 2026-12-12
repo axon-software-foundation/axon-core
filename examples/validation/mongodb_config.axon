@@ -1,0 +1,46 @@
+# Pure validation and missing-adapter recovery: no MongoDB client SDK or server required.
+flow MongoConfigs {
+    debug=false
+    database={"documents":{"driver":"mongodb","database":"axon_demo","connection_string_env":"AXON_MONGODB_URI"}}
+}
+func expect_data_error(action) {
+    caught=false
+    try {action()} catch err {
+        if err.find("DataError:")!=0 {raise err}
+        caught=true
+    }
+    if caught==false {raise "Expected DataError"}
+}
+main {
+    if db->validate(MongoConfigs.database["documents"])!=true {raise "Flow config"}
+    if db->validate({"driver":"mongodb","database":"axon_demo","connection_string":"mongodb://127.0.0.1:27017/","name":"","connect_timeout":0.1,"socket_timeout":1})!=true {raise "Direct config"}
+    print("PASS 01: pure configurations and contextual flow registry")
+    for bad in [
+        {"driver":"mongodb","connection_string_env":"AXON_MONGODB_URI"},
+        {"driver":"mongodb","database":"axon_demo"},
+        {"driver":"mongodb","database":"axon_demo","connection_string":"http://localhost"},
+        {"driver":"mongodb","database":"axon_demo","connection_string_env":"NOT A VARIABLE"},
+        {"driver":"mongodb","database":"axon_demo","connection_string_env":"AXON_MONGODB_URI","connection_string":"mongodb://localhost"},
+        {"driver":"mongodb","database":"bad/name","connection_string_env":"AXON_MONGODB_URI"},
+        {"driver":"mongodb","database":"axon_demo","connection_string_env":"AXON_MONGODB_URI","connect_timeout":0},
+        {"driver":"mongodb","database":"axon_demo","connection_string_env":"AXON_MONGODB_URI","socket_timeout":false},
+        {"driver":"mongodb","database":"axon_demo","connection_string_env":"AXON_MONGODB_URI","unknown":true}
+    ] {expect_data_error(func(){db->validate(bad)})}
+    print("PASS 02: missing, conflicting, mistyped and unknown settings")
+    unavailable={"driver":"mongodb","database":"axon_demo","connection_string_env":"AXON_MONGODB_URI","executable":"axon-mongodb-deliberately-missing-9b06889","name":"mongodb_reusable"}
+    expect_data_error(func(){db->connect(unavailable)})
+    # Failed external opens must release the common registry name.
+    local=db->connect({"driver":"sqlite","database":":memory:","name":"mongodb_reusable"})
+    if db->query(local,"SELECT 42 AS answer")[0]["answer"]!=42 {raise "SQLite recovery"}
+    caps=db->capabilities(local)
+    if caps["documents"] or caps["canonical_ejson"] or caps["indexes"] {raise "SQL advertised document capabilities"}
+    expect_data_error(func(){db->find(local,"records")})
+    expect_data_error(func(){db->find(null,"records")})
+    for invalid in [func(){db->find()},func(){db->insert_one(local,"records")},func(){db->update_one(local,"records",{})}] {expect_data_error(invalid)}
+    blob=db->query(local,"SELECT X'0001FF' AS payload")[0]["payload"]
+    if typeof(blob)!="bytes" {raise "Binary type identity"}
+    if db->query(local,"SELECT hex(?) AS value",[blob])[0]["value"]!="0001FF" {raise "Existing binary binding"}
+    db->close(local)
+    print("PASS 03: missing dependency, name recovery, capability isolation and binary identity")
+    print("PASS MongoDB configuration acceptance")
+}
