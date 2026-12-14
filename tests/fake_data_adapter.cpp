@@ -14,6 +14,9 @@ int main(int argc,char** argv) {
         if(mode.find("silent")!=std::string::npos)for(;;)std::this_thread::sleep_for(std::chrono::milliseconds(10));
         if(mode.find("early")!=std::string::npos)return 3;
         auto ready=envelope();ready.dict["driver"]=str("duckdb");
+        if(mode.find("legacy_mongo")!=std::string::npos)ready.dict["driver"]=str("mongodb");
+        if(mode.find("features_ok")!=std::string::npos) {V features=list();features.list.push_back(str("mongodb.transactions.v1"));ready.dict["features"]=features;}
+        if(mode.find("features_bad")!=std::string::npos)ready.dict["features"]=str("invalid");
         if(mode.find("wrong")!=std::string::npos)ready.dict["protocol"]=str("unknown/2");
         write(root/"ready.json",ready);
         for(;;) {
@@ -29,6 +32,9 @@ int main(int argc,char** argv) {
                 if(method=="wait")while(!fs::exists(cancel))std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 auto response=envelope();response.dict["id"]=str(request_id);response.dict["ok"]=V::from(method!="error");
                 if(method=="error"){response.dict["kind"]=str("sql");response.dict["error"]=str("SqlError: injected SQL failure");}
+                else if(mode.find("legacy_mongo")!=std::string::npos && method=="connect")response.dict["value"]=encode(str("legacy"));
+                else if(mode.find("legacy_mongo")!=std::string::npos && method=="find")response.dict["value"]=encode(list());
+                else if(mode.find("legacy_mongo")!=std::string::npos && method=="close")response.dict["value"]=encode(V::from(true));
                 else if(method=="directory")response.dict["value"]=encode(str(root.u8string()));
                 else response.dict["value"]=field(request,"args");
                 if(method=="malformed")response.dict["id"]=str("999999999");

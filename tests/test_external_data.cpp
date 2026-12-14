@@ -84,10 +84,26 @@ int main(int argc,char** argv) {
     test("explicit executable with spaces and Unicode, echo and resource cleanup",[&]{
         std::string directory;
         {ExternalDataProcess process(resolve_data_executable(executable),"duckdb",ExecutionControl());
+         require(!process.supports("mongodb.transactions.v1"),"legacy handshake advertised a new feature");
          directory=process.call("directory",{},1,ExecutionControl().child(3,"test")).s;
          auto result=process.call("echo",{str("ñ"),V::from(7.0)},1,ExecutionControl().child(3,"test"));
          require(result.list.size()==2&&result.list[0].s=="ñ"&&fs::exists(fs::u8path(directory)),"response mismatch");}
         require(!fs::exists(fs::u8path(directory)),"private session directory leaked");
+    });
+    test("optional handshake features and malformed declaration rejection",[&]{
+        ExternalDataProcess process(copy("features_ok"),"duckdb",ExecutionControl());
+        require(process.supports("mongodb.transactions.v1"),"declared feature was lost");
+        require(!process.supports("unknown"),"undeclared feature accepted");
+        error([&]{ExternalDataProcess invalid(copy("features_bad"),"duckdb",ExecutionControl());},"invalid adapter feature declaration");
+    });
+    test("legacy MongoDB adapter rejects new transactions locally and preserves CRUD",[&]{
+        SqlRuntime runtime;V cfg=dict();cfg.dict["driver"]=str("mongodb");cfg.dict["database"]=str("axon_test");
+        cfg.dict["connection_string_env"]=str("AXON_LEGACY_TEST_URI");cfg.dict["executable"]=str(copy("legacy_mongo"));
+        auto connection=runtime.call("connect",{cfg},nullptr,7);
+        require(!runtime.call("capabilities",{connection},nullptr,7).dict.at("transactions").b,"legacy adapter advertised transactions");
+        error([&]{runtime.call("begin",{connection},nullptr,7);},"upgrade the external adapter");
+        require(runtime.call("find",{connection,str("records")},nullptr,7).list.empty(),"legacy CRUD was damaged");
+        require(runtime.call("close",{connection},nullptr,7).b,"legacy close failed");
     });
     test("PATH discovery resolves a separately installed executable",[&]{
         const auto path=fs::u8path(executable);

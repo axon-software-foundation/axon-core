@@ -1,0 +1,17 @@
+# The managed standalone fixture validates a clean topology error and healthy CRUD.
+flow MongoStandaloneTransactions {debug=false}
+main {
+    config=file->read("examples/config/mongodb.local.json")
+    connection=db->connect(config)
+    if db->capabilities(connection)["transactions"] {raise "Standalone advertised transactions"}
+    caught=false
+    try {db->begin(connection)} catch err {
+        if err.find("DataError:")!=0 or err.find("replica set")<0 {raise err}
+        caught=true
+    }
+    if caught==false {raise "Standalone unexpectedly accepted a transaction"}
+    if db->is_open(connection)==false {raise "Topology rejection closed connection"}
+    db->find(connection,"axon_standalone_probe",{}, {"limit":1})
+    db->close(connection)
+    print("PASS MongoDB standalone rejects transactions and preserves CRUD")
+}

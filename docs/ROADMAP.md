@@ -74,7 +74,8 @@ MongoDB CRUD, read-only aggregation, ordered indexes and native/canonical BSON e
 implemented in unreleased source through a separate client adapter; see [MONGODB.md](MONGODB.md).
 Retain explicit configuration in flows, main and functions and the operator-managed service
 boundary. The [non-relational proposal](proposals/NONRELATIONAL_DATA.md) still governs later
-milestones: replica-set transactions, bulk writes and change streams remain pending. Native
+milestones: replica-set transactions are implemented in adapter >=0.2.0 under
+[MONGODB_TRANSACTIONS.md](MONGODB_TRANSACTIONS.md); bulk writes and change streams remain pending. Native
 platform/extracted-package acceptance must pass before a new beta; the current SQL API is preserved.
 Redis/DynamoDB and Arrow remain proposed adapters/capabilities. Each backend must report its real
 capabilities; a common facade does not imply interchangeable SQL/NoSQL semantics. See INTEROP.md for the current connection and transaction contract.

@@ -116,3 +116,25 @@ It prepares generic structures for future non-relational connectors; it does not
   the operator's existing service data/port. Its bootstrap helper is developer-test-only.
 
 See [the MongoDB contract](../docs/MONGODB.md) before running real-service acceptance.
+
+### MongoDB-only JSON examples and transactions
+
+From the repository/package root, copy `config/mongodb.local.example.json` to
+`examples/config/mongodb.local.json` (the local file is ignored). Set AXON_MONGODB_URI and
+AXON_MONGODB_ADAPTER plus the external SDK runtime search path; credentials stay outside git.
+
+- `validation/mongodb_json.axon`: twelve MongoDB-only groups, no SQL/SQLite/Python, covering
+  CRUD, nested values, null/missing, indexes, aggregation, exact BSON, binary, budgets, parallel
+  connections and cleanup. Works with a standalone service; generates unique collection names.
+- `validation/mongodb_transactions.axon`: seven replica-set transaction groups, including
+  commit/rollback, isolation, failed-state recovery, owner guards/cleanup and independent sessions.
+- `validation/mongodb_standalone_transactions.axon`: owned-fixture rejection of begin on a
+  standalone service while CRUD remains usable.
+- `validation/mongodb_commit_uncertain.axon`: owned-fixture-only commit failpoint acceptance;
+  do not run directly against your service. It checks quarantine and explicit reconciliation.
+
+The first two examples delete only their generated records and explicit indexes; empty
+collections/default _id indexes can remain. Failures may leave test records in the printed unique
+namespace. Use a disposable database. Run `axon run examples/validation/mongodb_json.axon` or
+`axon run examples/validation/mongodb_transactions.axon` after the builds in
+[the complete transaction guide](../docs/MONGODB_TRANSACTIONS.md).

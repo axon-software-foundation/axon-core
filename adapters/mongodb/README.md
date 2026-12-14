@@ -1,6 +1,6 @@
 # Axon MongoDB adapter
 
-Independent executable, version 0.1.0, for the axon.db/1 protocol. It uses separately installed
+Independent executable, version 0.2.0, for the axon.db/1 protocol. It uses separately installed
 OpenSSL-backed MongoDB C driver >=2.5,<3 (libmongoc/libbson). Schannel is rejected to avoid
 CA-file settings modifying operating-system trust. Windows uses a separately built SDK with
 distinct library basenames; the complete instructions are in the linked contract. The base Axon project does not find, compile, link or
@@ -11,8 +11,11 @@ The operator must install and manage the MongoDB service. The adapter is not mon
 It is started by Axon as a supervised private child process, not installed as a service.
 The client SDK and its runtime dependencies are external build/runtime prerequisites.
 
-This first milestone has no multi-document transactions, automatic retries, bulk writes,
-change streams, GridFS or server-side code execution. A client session serializes calls;
+This component supports explicit multi-document transactions on replica sets. It never replays
+application statements; libmongoc can retry a transaction commit/abort command once as specified.
+Bulk writes,
+change streams, GridFS and server-side code execution remain unsupported. A transaction belongs to its opening branch; failed operations require rollback and uncertain
+commit outcomes require close/reconciliation. A client session serializes calls;
 independent connections can overlap. Cancellation is cooperative between native client calls;
 a blocked call may cause Axon to terminate the worker after its existing cancellation grace,
 invalidating all connections that worker owns. Write outcomes can be unknown; do not replay.
@@ -28,3 +31,5 @@ Native package extraction is validated on the build host. Windows package runtim
 must come from the installed UCRT64 client/toolchain and keep their license notices; never copy
 server binaries into the adapter or the core archive. Linux requires the matching external SDK
 shared libraries at runtime. See docs/MONGODB.md for the complete platform-specific instructions.
+
+See [complete SDK/adapter/core builds and transaction acceptance](../../docs/MONGODB_TRANSACTIONS.md).

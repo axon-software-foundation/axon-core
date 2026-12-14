@@ -33,7 +33,7 @@ Value MongodbDriver::call(const std::string &name,
   static const std::set<std::string> methods = {
       "connect",      "close",        "is_open",     "find",       "find_one",
       "insert_one",   "update_one",   "replace_one", "delete_one", "aggregate",
-      "create_index", "list_indexes", "drop_index"};
+      "create_index", "list_indexes", "drop_index", "begin", "commit", "rollback", "transaction_supported"};
   if (!methods.count(name))
     fail("unsupported operation " + name);
   try {
@@ -122,6 +122,11 @@ Value MongodbDriver::call(const std::string &name,
         fail("external adapter exited; connection is closed; reconnect "
              "explicitly");
       }
+      const bool transaction = name == "begin" || name == "commit" || name == "rollback";
+      if (name == "transaction_supported" && !entry.process->supports("mongodb.transactions.v1"))
+        return Value::from(false);
+      if (transaction && !entry.process->supports("mongodb.transactions.v1"))
+        fail("transactions require axon-db-mongodb >=0.2.0; upgrade the external adapter");
       auto bound = mongodb::limits(mongodb::options(name, args));
       auto forwarded = args;
       forwarded[0] = entry.remote;

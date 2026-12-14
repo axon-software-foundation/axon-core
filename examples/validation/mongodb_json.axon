@@ -1,0 +1,184 @@
+# External MongoDB only. Use a disposable database and an operator-supplied URI.
+flow MongoManual {
+    debug = false
+}
+
+func check(condition, message) {
+    if condition == false { raise message }
+}
+
+func expect_data_error(action) {
+    caught = false
+    try { action() } catch err {
+        if err.find("DataError:") != 0 { raise err }
+        caught = true
+    }
+    check(caught, "Expected DataError")
+}
+
+func independent(config, collection, id) {
+    connection = db->connect(config)
+    try {
+        db->insert_one(connection, collection, {"_id": id, "branch": id})
+        row = db->find_one(connection, collection, {"_id": id})
+        db->close(connection)
+        return row["branch"]
+    } catch err {
+        db->close(connection)
+        raise err
+    }
+}
+
+func exercise(connection, config) {
+    caps = db->capabilities(connection)
+    check(caps["driver"] == "mongodb", "Wrong driver")
+    check(caps["documents"] and caps["aggregation"] and caps["indexes"], "Missing capabilities")
+    print("Transactions available: ", caps["transactions"])
+    print("PASS 01: connection and capabilities")
+
+    ejson = {"encoding": "canonical_ejson"}
+    seed = db->insert_one(connection, "axon_manual_runs", {"purpose": "manual acceptance"}, ejson)
+    run_id = seed["inserted_id"]
+    collection = "axon_manual_" + run_id["$oid"]
+    typed_collection = collection + "_typed"
+    print("Test collection: ", collection)
+
+    inserted = db->insert_one(connection, collection, {
+        "_id": "a", "group": "math", "score": 20,
+        "optional": null, "enabled": false,
+        "nested": {"tags": ["algebra", null, {}]}
+    })
+    check(inserted["acknowledged"] and inserted["inserted_id"] == "a", "Insert result")
+    db->insert_one(connection, collection, {"_id": "b", "group": "math", "score": 22})
+    row = db->find_one(connection, collection, {"_id": "a"})
+    check(dict->has(row, "optional") and row["optional"] == null, "Null field lost")
+    check(dict->has(row, "absent") == false and row["enabled"] == false, "Missing/false values")
+    check(row["nested"]["tags"][0] == "algebra", "Nested data")
+    check(db->find_one(connection, collection, {"_id": "absent"}) == null, "Missing document")
+    check(db->find(connection, collection, {"_id": "absent"}).size() == 0, "Empty result")
+    print("PASS 02: insert, find, nested values and missing versus null")
+
+    updated = db->update_one(connection, collection, {"_id": "a"}, {"$set": {"score": 21}})
+    check(updated["matched_count"] == 1 and updated["modified_count"] == 1, "Update counts")
+    replaced = db->replace_one(connection, collection, {"_id": "a"}, {
+        "_id": "a", "group": "math", "score": 20
+    })
+    check(replaced["matched_count"] == 1, "Replace count")
+    check(dict->has(db->find_one(connection, collection, {"_id": "a"}), "nested") == false, "Replacement")
+    print("PASS 03: update and replacement")
+
+    rows = db->find(connection, collection, {"group": "math"}, {
+        "sort": [["score", -1]], "projection": {"_id": 1, "score": 1}, "limit": 1
+    })
+    check(rows.size() == 1 and rows[0]["_id"] == "b", "Ordered query")
+    check(dict->has(rows[0], "group") == false, "Projection")
+    page = db->find(connection, collection, {}, {"sort": [["score", -1]], "skip": 1, "limit": 1})
+    check(page[0]["_id"] == "a", "Pagination")
+    expect_data_error(func() { db->find(connection, collection, {}, {"max_rows": 1}) })
+    expect_data_error(func() { db->find(connection, collection, {}, {"max_bytes": 8}) })
+    check(db->find_one(connection, collection, {"_id": "a"})["score"] == 20, "Limit recovery")
+    print("PASS 04: sort, projection, pagination and result budgets")
+
+    totals = db->aggregate(connection, collection, [
+        {"$match": {"group": "math"}},
+        {"$group": {"_id": "$group", "total": {"$sum": "$score"}, "count": {"$sum": 1}}}
+    ])
+    check(totals.size() == 1 and totals[0]["total"] == 42 and totals[0]["count"] == 2, "Aggregation")
+    print("Context: ", json->stringify(totals[0]))
+    expect_data_error(func() { db->aggregate(connection, collection, [{"$out": collection + "_forbidden"}]) })
+    expect_data_error(func() { db->find(connection, collection, {"$where": "return true"}) })
+    print("PASS 05: real aggregation and rejected unsafe operators")
+
+    db->create_index(connection, collection, [["score", -1], ["group", 1]], {"name": "manual_ordered_index"})
+    seen = false
+    for descriptor in db->list_indexes(connection, collection) {
+        if descriptor["name"] == "manual_ordered_index" {
+            check(descriptor["keys"][0][0] == "score" and descriptor["keys"][1][0] == "group", "Index order")
+            seen = true
+        }
+    }
+    check(seen, "Index missing")
+    db->drop_index(connection, collection, "manual_ordered_index")
+    expect_data_error(func() { db->drop_index(connection, collection, "*") })
+    expect_data_error(func() { db->insert_one(connection, collection, {"_id": "a"}) })
+    expect_data_error(func() { db->insert_one(connection, collection, {"missing": "id"}) })
+    check(db->find_one(connection, collection, {"_id": "a"})["score"] == 20, "Error recovery")
+    print("PASS 06: indexes, duplicate keys and catchable errors")
+
+    typed = {
+        "_id": {"$oid": "507f1f77bcf86cd799439011"},
+        "long": {"$numberLong": "9223372036854775807"},
+        "amount": {"$numberDecimal": "123.4500"},
+        "date": {"$date": {"$numberLong": "-1"}},
+        "uuid": {"$binary": {"base64": "AAECAwQFBgcICQoLDA0ODw==", "subType": "04"}}
+    }
+    db->insert_one(connection, typed_collection, typed, ejson)
+    row = db->find_one(connection, typed_collection, {"_id": typed["_id"]}, ejson)
+    check(row["long"]["$numberLong"] == "9223372036854775807", "Int64 precision")
+    check(row["amount"]["$numberDecimal"] == "123.4500", "Decimal128 precision")
+    check(row["date"]["$date"]["$numberLong"] == "-1", "BSON date")
+    check(row["uuid"]["$binary"]["subType"] == "04", "UUID subtype")
+    expect_data_error(func() { db->find(connection, typed_collection) })
+    print("PASS 07: ObjectId, Int64, Decimal128, date and UUID")
+
+    db->insert_one(connection, typed_collection, {
+        "_id": "binary", "payload": {"$binary": {"base64": "AAH/", "subType": "00"}}
+    }, ejson)
+    binary_row = db->find_one(connection, typed_collection, {"_id": "binary"})
+    check(typeof(binary_row["payload"]) == "bytes", "Native binary type")
+    db->insert_one(connection, collection, {"_id": "binary", "payload": binary_row["payload"]})
+    copied = db->find_one(connection, collection, {"_id": "binary"}, ejson)
+    check(copied["payload"]["$binary"]["base64"] == "AAH/", "Native binary bytes changed")
+    print("PASS 08: native binary round-trip")
+
+    generated = db->insert_one(connection, typed_collection, {"description": "generated id"}, ejson)
+    generated_id = generated["inserted_id"]
+    check(typeof(generated_id["$oid"]) == "string", "Generated ObjectId")
+    upsert = db->update_one(connection, typed_collection, {"_id": "upsert"}, {
+        "$set": {"value": {"$numberLong": "9007199254740992"}}
+    }, {"encoding": "canonical_ejson", "upsert": true})
+    check(upsert["upserted_id"] == "upsert", "Upsert result")
+    expect_data_error(func() { db->insert_one(connection, typed_collection, {"_id": "bad", "x": {"$oid": "invalid"}}, ejson) })
+    check(db->find_one(connection, typed_collection, {"_id": "bad"}, ejson) == null, "Invalid document was written")
+    print("PASS 09: generated IDs, upsert and invalid BSON rejection")
+
+    parallel {
+        left = independent(config, collection, "left")
+        right = independent(config, collection, "right")
+    }
+    check(left == "left" and right == "right", "Independent connections")
+    print("PASS 10: independent MongoDB sessions in parallel")
+
+    for id in ["a", "b", "binary", "left", "right"] {
+        check(db->delete_one(connection, collection, {"_id": id})["deleted_count"] == 1, "Native cleanup")
+    }
+    for id in [typed["_id"], "binary", generated_id, "upsert"] {
+        check(db->delete_one(connection, typed_collection, {"_id": id}, ejson)["deleted_count"] == 1, "Typed cleanup")
+    }
+    check(db->delete_one(connection, "axon_manual_runs", {"_id": run_id}, ejson)["deleted_count"] == 1, "Run cleanup")
+    check(db->find(connection, collection).size() == 0, "Native records remain")
+    check(db->find(connection, typed_collection, {}, ejson).size() == 0, "Typed records remain")
+    print("PASS 11: test records and explicit index cleaned up")
+}
+
+main {
+    config = file->read("examples/config/mongodb.local.json")
+    check(typeof(config) == "dict", "examples/config/mongodb.local.json must contain an object")
+    check(db->validate(config), "Configuration")
+    named = config
+    named["name"] = "mongodb_manual"
+    connection = db->connect(named)
+    try {
+        check(db->is_open(db->connection("mongodb_manual")), "Named connection")
+        exercise(connection, config)
+    } catch err {
+        db->close(connection)
+        raise err
+    }
+    check(db->close(connection) == true, "Close")
+    check(db->close(connection) == false and db->is_open(connection) == false, "Repeated close")
+    reopened = db->connect(named)
+    db->close(reopened)
+    print("PASS 12: named connection lifecycle and reopening")
+    print("PASS MongoDB manual acceptance")
+}

@@ -11,6 +11,18 @@ from run_mongodb_fixture import tls_files
 
 
 class FixtureCertificates(unittest.TestCase):
+    def test_replica_identity_supports_internal_tls_client_connections(self):
+        with tempfile.TemporaryDirectory(prefix="axon replica certificate ") as directory:
+            root = Path(directory)
+            _, ca = tls_files(root, cluster_identity=True)
+            for purpose in ("sslserver", "sslclient"):
+                completed = subprocess.run(
+                    [shutil.which("openssl"), "verify", "-no-CApath", "-no-CAstore", "-CAfile", str(ca),
+                     "-purpose", purpose, "-verify_hostname", "localhost", str(root / "server.crt")],
+                    capture_output=True, text=True, errors="replace", timeout=20,
+                    env=dict(os.environ, OPENSSL_CONF=str(root / "openssl.cnf")))
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+
     def test_separate_ca_and_verified_dns_ip_leaves(self):
         openssl = shutil.which("openssl")
         self.assertIsNotNone(openssl, "OpenSSL is required for the TLS fixture")

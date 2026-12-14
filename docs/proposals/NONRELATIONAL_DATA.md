@@ -1,7 +1,7 @@
 # Non-relational data contract
 
 Status: design contract with an initial implementation in unreleased source.
-See [MONGODB.md](../MONGODB.md) for the exact implemented surface and limitations; transactions,
+See [MONGODB.md](../MONGODB.md) for the exact implemented surface and limitations; replica-set transactions are implemented in adapter >=0.2.0;
 bulk writes and change streams remain proposed. This proposal alone is not implementation evidence.
 Implementation base: main `e29ccace604e9eb1dc292d5dfcd1068d587373bc`.
 
@@ -59,8 +59,9 @@ Capability discovery is not a health probe or a guarantee of permissions. A topo
 may invalidate a previously reported capability; handle the server error explicitly.
 
 First milestone: CRUD, aggregation, indexes, bounded reads, type conversion, lifecycle and
-recovery. Follow-up: explicit session transactions and bulk writes after their own real
-replica-set acceptance. Change streams belong to the later service/streaming milestone.
+recovery. Explicit session transactions now have separate real replica-set acceptance in
+[MONGODB_TRANSACTIONS.md](../MONGODB_TRANSACTIONS.md). Bulk writes remain the next milestone.
+Change streams belong to the later service/streaming milestone.
 Do not report the entire non-relational layer complete after the first connector milestone.
 
 ## Proposed document operations
@@ -150,7 +151,7 @@ user-requested result limit from an exceeded safety budget. Always close server 
 completion, failure, cancellation, abandoned iteration and connection teardown.
 
 A connection serializes operations; independent connections may overlap in parallel blocks.
-A future transaction has one branch owner and explicit cleanup. Do not share mutable native
+An implemented replica-set transaction has one branch owner and explicit cleanup. Do not share mutable native
 client/session objects across threads without the supported client's ownership rules.
 No automatic runtime replay or reconnect-and-retry of writes. Explicitly configure the SDK's
 retryable-write policy as well; otherwise a no-replay promise would be misleading. A lost

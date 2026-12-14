@@ -227,6 +227,6 @@ MongoDB CRUD, aggregation and indexes are implemented in unreleased source throu
 independent adapter; [MONGODB.md](MONGODB.md) is the implemented contract. The
 [non-relational proposal](proposals/NONRELATIONAL_DATA.md) defines the shared facade,
 external-service boundary, native/canonical type exchange and required real-service tests.
-The proposal also covers later milestones; transactions, bulk writes and change streams remain
-pending. Generic dictionary
+MongoDB adapter >=0.2.0 implements replica-set transactions under the
+[transaction contract](MONGODB_TRANSACTIONS.md); bulk writes and change streams remain pending. Generic dictionary
 presence is available independently through [dict->has](DICTIONARIES.md).

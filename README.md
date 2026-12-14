@@ -145,13 +145,14 @@ by the user; native Axon/SQLite execution does not depend on Python.
 
 PostgreSQL service connections are available in unreleased source through an optional external
 adapter; see [PostgreSQL](docs/POSTGRESQL.md). Operators provision their own databases/services,
-credentials, network and TLS. This applies to all connectors, including future MongoDB support:
+credentials, network and TLS. This applies to all connectors, including MongoDB:
 see [external-service responsibilities](docs/EXTERNAL_SERVICES.md). The core does not install them.
 
 ### Non-relational data in unreleased source
 
-An optional independent MongoDB client adapter adds document CRUD, aggregation and ordered
+An optional independent MongoDB client adapter adds replica-set transactions, document CRUD, aggregation and ordered
 indexes through `db->`, including explicit canonical BSON type preservation. The service,
 adapter and client runtime are external prerequisites; they are not installed or embedded
-by Axon. See [MONGODB.md](docs/MONGODB.md) for exact scope and acceptance. Transactions,
-bulk writes and change streams remain separate work; published beta.1 assets are unchanged.
+by Axon. See [MONGODB.md](docs/MONGODB.md) for exact scope and acceptance and
+[MONGODB_TRANSACTIONS.md](docs/MONGODB_TRANSACTIONS.md) for replica-set requirements and full builds.
+Bulk writes and change streams remain separate work; published beta.1 assets are unchanged.

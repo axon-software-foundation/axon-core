@@ -413,3 +413,19 @@ the disposable CA and server leaf are distinct, the chain has server authenticat
 and DNS/IP identities and untrusted CAs are rejected correctly. It also verifies independence
 from an unrelated OPENSSL_CONF. This regression protects Windows mongod from duplicate
 CA/leaf insertion; the real managed tests still establish server startup and client behavior.
+
+## MongoDB replica-set transactions
+
+`mongodb.transactions` runs the existing document acceptance plus seven asserted transaction
+groups and a real commit-network-failure case. It requires explicitly configured external
+adapter/server/test-helper paths and creates an authenticated single-node replica set with TLS.
+It validates multi-collection commit/rollback, isolation, failed-transaction recovery, branch
+ownership, unfinished/failed branch cleanup, independent transactions and close/reconnect.
+The standalone DNS/IP fixtures reject begin while retaining CRUD and run mongodb_json.axon.
+The test-only failpoint runs only in the owned replica fixture, never against a user profile.
+
+`db.external_transport` adds optional handshake feature parsing, malformed metadata rejection
+and legacy-adapter transaction rejection that preserves CRUD. Protocol fakes remain test-only;
+transaction semantics use a real MongoDB service. Builds and direct examples are documented in
+[MONGODB_TRANSACTIONS.md](MONGODB_TRANSACTIONS.md). Native Windows/macOS and any additional
+server/SDK/deployment must establish their own exact-commit evidence.

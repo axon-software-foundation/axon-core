@@ -135,3 +135,9 @@ The fixture bootstrap helper is never installed. The existing SQL/HTTP/Python/co
 The explicit MongoDB prerequisite step applies the reviewed OpenSSL 4.1 compatibility patch
 and runs its source-integrity/idempotence tests before SDK compilation. Warnings stay errors.
 Both DNS-SAN and IP-SAN real-service fixtures run through CTest when MongoDB paths are configured.
+
+`mongodb.transactions` additionally starts its own single-node replica set, keyfile, temporary
+users and verified TLS. The test-only helper initiates that owned replica and arms a failCommand
+network failure for commit uncertainty. This is never run on the operator's existing service.
+Core tests also exercise legacy handshake compatibility and reject unsupported transaction
+requests locally without killing an older adapter. See MONGODB_TRANSACTIONS.md for full builds.

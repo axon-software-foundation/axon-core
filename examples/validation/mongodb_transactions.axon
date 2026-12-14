@@ -1,0 +1,142 @@
+# Requires an operator-managed replica set and examples/config/mongodb.local.json.
+flow MongoTransactions { debug=false }
+func tx_check(condition, message) {if condition==false {raise message}}
+func tx_error(action) {
+    caught=false
+    try {action()} catch err {
+        if err.find("DataError:")!=0 {raise err}
+        caught=true
+    }
+    tx_check(caught,"Expected DataError")
+    return true
+}
+func unfinished(connection, collection, fail_branch) {
+    db->begin(connection)
+    db->insert_one(connection,collection,{"_id":"unfinished","value":99})
+    if fail_branch {raise "Deliberate transaction branch failure"}
+    return true
+}
+func independent_transaction(config, collection, id) {
+    connection=db->connect(config)
+    try {
+        db->begin(connection)
+        db->insert_one(connection,collection,{"_id":id,"value":1})
+        db->commit(connection)
+        db->close(connection)
+        return id
+    } catch err {db->close(connection) raise err}
+}
+main {
+    config=file->read("examples/config/mongodb.local.json")
+    tx_check(typeof(config)=="dict","MongoDB configuration must be an object")
+    connection=db->connect(config)
+    observer=db->connect(config)
+    ejson={"encoding":"canonical_ejson"}
+    try {
+        tx_check(db->capabilities(connection)["transactions"],"Transaction frontend capability")
+        seed=db->insert_one(connection,"axon_transaction_runs",{"purpose":"transaction acceptance"},ejson)
+        seed_id=seed["inserted_id"]
+        collection="axon_tx_"+seed_id["$oid"]
+        peer=collection+"_peer"
+        print("Transaction collection: ",collection)
+        db->insert_one(connection,collection,{"_id":"account","value":10})
+        db->insert_one(connection,peer,{"_id":"seed"})
+        db->delete_one(connection,peer,{"_id":"seed"})
+
+        tx_check(db->begin(connection),"Begin")
+        db->insert_one(connection,collection,{"_id":"committed","value":1})
+        db->update_one(connection,collection,{"_id":"account"},{"$set":{"value":11}})
+        db->insert_one(connection,peer,{"_id":"peer","value":2})
+        tx_check(db->find_one(connection,collection,{"_id":"account"})["value"]==11,"Read own write")
+        tx_check(db->find_one(observer,collection,{"_id":"account"})["value"]==10,"Uncommitted update leaked")
+        tx_check(db->find_one(observer,collection,{"_id":"committed"})==null,"Uncommitted insert leaked")
+        summary=db->aggregate(connection,collection,[{"$group":{"_id":null,"total":{"$sum":"$value"}}}])
+        tx_check(summary[0]["total"]==12,"Transactional aggregation")
+        tx_check(db->commit(connection),"Commit")
+        tx_check(db->find_one(observer,collection,{"_id":"account"})["value"]==11,"Committed update missing")
+        tx_check(db->find_one(observer,peer,{"_id":"peer"})["value"]==2,"Cross-collection commit")
+        print("PASS TX 01: session-bound CRUD, aggregation, isolation and multi-collection commit")
+
+        db->begin(connection)
+        db->replace_one(connection,collection,{"_id":"account"},{"_id":"account","value":99})
+        db->delete_one(connection,collection,{"_id":"committed"})
+        db->insert_one(connection,peer,{"_id":"aborted"})
+        tx_check(db->rollback(connection),"Rollback")
+        tx_check(db->find_one(observer,collection,{"_id":"account"})["value"]==11,"Replacement was not rolled back")
+        tx_check(db->find_one(observer,collection,{"_id":"committed"})!=null,"Delete was not rolled back")
+        tx_check(db->find_one(observer,peer,{"_id":"aborted"})==null,"Insert was not rolled back")
+        db->begin(connection) db->commit(connection)
+        db->begin(connection) db->rollback(connection)
+        tx_error(func(){db->commit(connection)})
+        tx_error(func(){db->rollback(connection)})
+        db->begin(connection)
+        tx_error(func(){db->begin(connection)})
+        db->rollback(connection)
+        print("PASS TX 02: rollback, empty transactions and invalid lifecycle")
+
+        db->begin(connection)
+        tx_error(func(){db->insert_one(connection,collection,{"_id":"account"})})
+        tx_error(func(){db->commit(connection)})
+        tx_error(func(){db->find(connection,collection)})
+        db->rollback(connection)
+        db->begin(connection)
+        db->insert_one(connection,collection,{"_id":"recovered"})
+        db->commit(connection)
+        tx_check(db->find_one(observer,collection,{"_id":"recovered"})!=null,"Failed-transaction recovery")
+        db->begin(connection)
+        tx_error(func(){db->insert_one(connection,collection,{"missing":"id"})})
+        tx_error(func(){db->commit(connection)})
+        db->rollback(connection)
+        print("PASS TX 03: server/conversion failures require rollback and never replay")
+
+        db->begin(connection)
+        parallel {
+            rejected_read=tx_error(func(){db->find(connection,collection)})
+            rejected_close=tx_error(func(){db->close(connection)})
+            rejected_commit=tx_error(func(){db->commit(connection)})
+        }
+        tx_check(rejected_read and rejected_close and rejected_commit,"Owner guard")
+        tx_check(db->find_one(connection,collection,{"_id":"account"})["value"]==11,"Owner transaction damaged")
+        db->rollback(connection)
+        print("PASS TX 04: sibling branches cannot read, close or commit another owner's transaction")
+
+        parallel {left=unfinished(connection,collection,false) right=true}
+        tx_check(left and db->find_one(observer,collection,{"_id":"unfinished"})==null,"Branch cleanup")
+        caught=false
+        try {parallel {left=unfinished(connection,collection,true) right=true}} catch err {caught=true}
+        tx_check(caught and db->find_one(observer,collection,{"_id":"unfinished"})==null,"Failed-branch cleanup")
+        db->begin(connection) db->rollback(connection)
+        print("PASS TX 05: unfinished successful/failed branch transactions abort on owner cleanup")
+
+        db->begin(connection)
+        tx_error(func(){db->create_index(connection,collection,[["value",1]],{"name":"forbidden_tx_index"})})
+        tx_error(func(){db->commit(connection)})
+        db->rollback(connection)
+        parallel {
+            first=independent_transaction(config,collection,"parallel_a")
+            second=independent_transaction(config,collection,"parallel_b")
+        }
+        tx_check(first=="parallel_a" and second=="parallel_b","Independent transactions")
+        print("PASS TX 06: index guard and independent transactions in parallel")
+
+        db->begin(connection)
+        db->insert_one(connection,collection,{"_id":"closed_pending"})
+        db->close(connection)
+        tx_check(db->find_one(observer,collection,{"_id":"closed_pending"})==null,"Close committed pending work")
+        connection=db->connect(config)
+        for id in ["account","committed","recovered","parallel_a","parallel_b"] {
+            tx_check(db->delete_one(connection,collection,{"_id":id})["deleted_count"]==1,"Transaction cleanup")
+        }
+        db->delete_one(connection,peer,{"_id":"peer"})
+        db->delete_one(connection,"axon_transaction_runs",{"_id":seed_id},ejson)
+        tx_check(db->find(connection,collection).size()==0 and db->find(connection,peer).size()==0,"Remaining records")
+        print("PASS TX 07: close aborts pending work, reconnect and explicit record cleanup")
+        db->close(observer)
+        db->close(connection)
+    } catch err {
+        db->close(observer)
+        db->close(connection)
+        raise err
+    }
+    print("PASS MongoDB transaction acceptance")
+}

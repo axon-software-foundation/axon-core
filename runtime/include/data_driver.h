@@ -65,7 +65,7 @@ public:
     const char* execution_mode() const noexcept override {return "external_process";}
     DataCapabilities capabilities() const noexcept override {
         DataCapabilities caps; caps.documents=true; caps.aggregation=true; caps.indexes=true;
-        caps.canonical_ejson=true; caps.query_limits=true; return caps;
+        caps.canonical_ejson=true; caps.query_limits=true; caps.transactions=true; return caps;
     }
     MongodbDriver();
     ~MongodbDriver() override;
