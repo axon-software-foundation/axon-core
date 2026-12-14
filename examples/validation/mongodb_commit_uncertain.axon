@@ -1,0 +1,38 @@
+# Test-only: the owned replica fixture arms a commit-network failpoint first.
+flow MongoCommitUncertain {debug=false}
+main {
+    config=file->read("examples/config/mongodb.local.json")
+    connection=db->connect(config)
+    ejson={"encoding":"canonical_ejson"}
+    seed=db->insert_one(connection,"axon_commit_uncertain",{"purpose":"commit failure fixture"},ejson)
+    seed_id=seed["inserted_id"]
+    document_id=seed_id["$oid"]
+    db->begin(connection)
+    db->insert_one(connection,"axon_commit_uncertain",{"_id":document_id,"value":1})
+    caught=false
+    try {db->commit(connection)} catch err {
+        if err.find("DataError:")!=0 or err.find("outcome is unknown")<0 {raise err}
+        caught=true
+    }
+    if caught==false {raise "Commit failpoint did not produce uncertainty"}
+    if db->is_open(connection) {raise "Uncertain connection reported usable"}
+    for action in [func(){db->begin(connection)},func(){db->commit(connection)},func(){db->rollback(connection)},func(){db->find(connection,"axon_commit_uncertain")}] {
+        rejected=false
+        try {action()} catch err {
+            if err.find("DataError:")!=0 {raise err}
+            rejected=true
+        }
+        if rejected==false {raise "Uncertain connection accepted an operation"}
+    }
+    db->close(connection)
+    connection=db->connect(config)
+    # Reconcile by identity; never replay the uncertain write/transaction.
+    observed=db->find_one(connection,"axon_commit_uncertain",{"_id":document_id})
+    if observed!=null {
+        if observed["value"]!=1 {raise "Unexpected reconciliation value"}
+        db->delete_one(connection,"axon_commit_uncertain",{"_id":document_id})
+    }
+    db->delete_one(connection,"axon_commit_uncertain",{"_id":seed_id},ejson)
+    db->close(connection)
+    print("PASS MongoDB unknown commit outcome isolation and explicit reconciliation")
+}

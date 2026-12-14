@@ -6,6 +6,7 @@
 #include <thread>
 #include <cerrno>
 #include <exception>
+#include <set>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -90,6 +91,7 @@ std::string resolve_data_executable(const std::string& executable) {
     fail("adapter executable not found: "+executable+"; install the external adapter separately, add it to PATH, or configure executable");
 }
 struct ExternalDataProcess::Impl {
+    std::set<std::string> features;
     Directory directory;
     mutable std::mutex lifecycle;
     std::atomic<bool> stopped{false};
@@ -185,10 +187,21 @@ ExternalDataProcess::ExternalDataProcess(const std::string& executable,const std
         while(!std::filesystem::exists(path)){control.check();impl->check_streams();if(!impl->running())data_wire::fail("adapter exited before protocol handshake; install the matching external database adapter");std::this_thread::sleep_for(std::chrono::milliseconds(5));}
         auto ready=data_wire::read(path,&control);data_wire::check_protocol(ready);
         if(data_wire::text(ready,"driver")!=driver)data_wire::fail("adapter does not provide the requested driver");
+        auto features=ready.dict.find("features");
+        if(features!=ready.dict.end()) {
+            if(features->second.kind!=AxonValue::Kind::List || features->second.list.size()>64)
+                data_wire::fail("invalid adapter feature declaration");
+            for(const auto& feature:features->second.list) {
+                if(feature.kind!=AxonValue::Kind::String || feature.s.size()>128)
+                    data_wire::fail("invalid adapter feature name");
+                impl->features.insert(feature.s);
+            }
+        }
     }catch(...){impl->stop();throw;}
 }
 ExternalDataProcess::~ExternalDataProcess()=default;
 bool ExternalDataProcess::alive() const{return impl->running();}
+bool ExternalDataProcess::supports(const std::string& feature) const{return impl->features.count(feature)!=0;}
 AxonValue ExternalDataProcess::call(const std::string& method,const std::vector<AxonValue>& args,uintptr_t owner,const ExecutionControl& control) {
     using namespace data_wire;
     control.check();if(!impl->running())fail("adapter process is closed; reconnect explicitly");

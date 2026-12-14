@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- External MongoDB adapter 0.2.0: explicit session-bound begin/commit/rollback on replica sets,
+  snapshot/majority transactions, branch ownership and unfinished-owner cleanup. Commit failures
+  quarantine the connection for explicit reconciliation; application statements are never replayed.
+- Owned single-node replica-set acceptance with SCRAM/TLS and a real commit-network failpoint;
+  standalone rejection/CRUD recovery and optional protocol-feature negotiation with legacy adapters.
+- Direct MongoDB-only JSON-configured examples for CRUD/BSON and transactions, with external
+  adapter construction, complete commands and service/deployment requirements documented.
+
 ### Fixed
 
 - Keep strict MongoDB client SDK builds compatible with OpenSSL 4.1 through reviewed
@@ -14,7 +24,7 @@
   ordered indexes, pure connection schema validation and explicit native/canonical BSON
   exchange through db->. Client SDK/runtime and service remain separate from the core.
 - Real SCRAM/TLS service acceptance, BSON conversion regressions, service-free configuration
-  checks and independent Linux/Windows adapter workflow. No transaction/bulk/change-stream support is claimed.
+  checks and independent Linux/Windows adapter workflow. Bulk writes and change streams remain pending; transactions are covered by the separate replica-set milestone.
 
 ### Fixed
 

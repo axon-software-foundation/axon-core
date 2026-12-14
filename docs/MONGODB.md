@@ -1,7 +1,7 @@
 # External MongoDB document connections
 
 Implemented in unreleased source. Published beta.1 downloads retain their original scope.
-This is the first document-adapter milestone, not completion of every non-relational feature.
+The document and replica-set transaction milestones do not complete every non-relational feature.
 
 ## External prerequisites and deployment boundary
 

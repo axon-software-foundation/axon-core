@@ -3,6 +3,7 @@
 #include "data_wire.h"
 #include <chrono>
 #include <cstdlib>
+#include <exception>
 #include <map>
 #include <mongoc/mongoc.h>
 #include <mutex>
@@ -97,17 +98,43 @@ V field_value(const bson_t *reply, const char *name, bool canonical) {
   return from_bson(wrapper.get(), canonical).dict.at("value");
 }
 void log_discard(mongoc_log_level_t, const char *, const char *, void *) {}
+bool transaction_topology(const bson_t *hello) {
+  bson_iter_t field;
+  const bool replica = bson_iter_init_find(&field, hello, "setName") && BSON_ITER_HOLDS_UTF8(&field);
+  const bool router = bson_iter_init_find(&field, hello, "msg") && BSON_ITER_HOLDS_UTF8(&field) &&
+                      std::string(bson_iter_utf8(&field, nullptr)) == "isdbgrid";
+  const bool sessions = bson_iter_init_find(&field, hello, "logicalSessionTimeoutMinutes") && BSON_ITER_HOLDS_NUMBER(&field);
+  const auto wire = bson_iter_init_find(&field, hello, "maxWireVersion") && BSON_ITER_HOLDS_NUMBER(&field)
+                        ? bson_iter_as_int64(&field) : 0;
+  return sessions && ((replica && wire >= 7) || (router && wire >= 8));
+}
 } // namespace
 struct NativeMongodbDriver::Impl {
   struct Session {
+    enum class Transaction { None, Active, Failed, Uncertain };
     mongoc_client_t *client = nullptr;
+    mongoc_client_session_t *transaction = nullptr;
+    Transaction state = Transaction::None;
+    uintptr_t owner = 0;
+    bool transaction_supported = false;
     std::string database;
     std::recursive_timed_mutex mutex;
     bool closed = false;
-    ~Session() {
+    void clear_transaction() {
+      if (transaction)
+        mongoc_client_session_destroy(transaction);
+      transaction = nullptr;
+      state = Transaction::None;
+      owner = 0;
+    }
+    void close() {
+      clear_transaction();
       if (client)
         mongoc_client_destroy(client);
+      client = nullptr;
+      closed = true;
     }
+    ~Session() { close(); }
   };
   std::mutex mutex;
   std::map<std::string, std::shared_ptr<Session>> sessions;
@@ -124,7 +151,7 @@ NativeMongodbDriver::~NativeMongodbDriver() {
 V NativeMongodbDriver::call(const std::string &method,
                             const std::vector<V> &args,
                             std::shared_ptr<const ExecutionControl> control,
-                            uintptr_t) {
+                            uintptr_t owner) {
   check(control);
   if (method == "connect") {
     const auto c = config(args.at(0));
@@ -179,6 +206,10 @@ V NativeMongodbDriver::call(const std::string &method,
     if (!mongoc_client_command_simple(session->client, c.database.c_str(),
                                       ping.get(), nullptr, reply.get(), &e))
       error("connect", e);
+    Bson hello(bson_new()), topology(bson_new());
+    BSON_APPEND_INT32(hello.get(), "hello", 1);
+    if (mongoc_client_command_simple(session->client, "admin", hello.get(), nullptr, topology.get(), &e))
+      session->transaction_supported = transaction_topology(topology.get());
     check(control);
     std::lock_guard<std::mutex> lock(impl->mutex);
     const auto id = std::to_string(++impl->next);
@@ -204,14 +235,98 @@ V NativeMongodbDriver::call(const std::string &method,
     check(control);
   check(control);
   if (method == "is_open")
-    return V::from(!session->closed);
+    return V::from(!session->closed && session->state != Impl::Session::Transaction::Uncertain);
+  if (method == "transaction_supported")
+    return V::from(!session->closed && session->transaction_supported);
   if (method == "close") {
-    session->closed = true;
+    if (session->state != Impl::Session::Transaction::None && session->owner != owner)
+      fail("transaction is owned by another parallel branch");
+    session->close();
     std::lock_guard<std::mutex> entries(impl->mutex);
     return V::from(impl->sessions.erase(args[0].s) != 0);
   }
   if (session->closed)
     fail("connection is closed");
+  using State = Impl::Session::Transaction;
+  if (session->state != State::None && session->owner != owner)
+    fail("transaction is owned by another parallel branch");
+  if (session->state == State::Uncertain)
+    fail("transaction commit outcome is unknown; close and reconnect explicitly; do not replay");
+  if (method == "begin") {
+    if (session->state != State::None)
+      fail("transaction already active; nested transactions are unsupported");
+    Bson hello(bson_new()), reply(bson_new());
+    BSON_APPEND_INT32(hello.get(), "hello", 1);
+    bson_error_t e{};
+    if (!mongoc_client_command_simple(session->client, "admin", hello.get(), nullptr, reply.get(), &e))
+      error("transaction topology check", e);
+    session->transaction_supported = transaction_topology(reply.get());
+    if (!session->transaction_supported)
+      fail("transactions require a replica set or supported sharded cluster, not a standalone service");
+    std::unique_ptr<mongoc_session_opt_t, decltype(&mongoc_session_opts_destroy)> opts(
+        mongoc_session_opts_new(), &mongoc_session_opts_destroy);
+    mongoc_session_opts_set_causal_consistency(opts.get(), false);
+    auto transaction = mongoc_client_start_session(session->client, opts.get(), &e);
+    if (!transaction)
+      error("start session", e);
+    session->transaction = transaction;
+    std::unique_ptr<mongoc_transaction_opt_t, decltype(&mongoc_transaction_opts_destroy)> txopts(
+        mongoc_transaction_opts_new(), &mongoc_transaction_opts_destroy);
+    std::unique_ptr<mongoc_read_concern_t, decltype(&mongoc_read_concern_destroy)> rc(
+        mongoc_read_concern_new(), &mongoc_read_concern_destroy);
+    std::unique_ptr<mongoc_write_concern_t, decltype(&mongoc_write_concern_destroy)> wc(
+        mongoc_write_concern_new(), &mongoc_write_concern_destroy);
+    std::unique_ptr<mongoc_read_prefs_t, decltype(&mongoc_read_prefs_destroy)> rp(
+        mongoc_read_prefs_new(MONGOC_READ_PRIMARY), &mongoc_read_prefs_destroy);
+    mongoc_read_concern_set_level(rc.get(), MONGOC_READ_CONCERN_LEVEL_SNAPSHOT);
+    mongoc_write_concern_set_wmajority(wc.get(), 10000);
+    mongoc_transaction_opts_set_read_concern(txopts.get(), rc.get());
+    mongoc_transaction_opts_set_write_concern(txopts.get(), wc.get());
+    mongoc_transaction_opts_set_read_prefs(txopts.get(), rp.get());
+    mongoc_transaction_opts_set_max_commit_time_ms(txopts.get(), 30000);
+    if (!mongoc_client_session_start_transaction(transaction, txopts.get(), &e)) {
+      session->clear_transaction();
+      error("begin", e);
+    }
+    session->state = State::Active;
+    session->owner = owner;
+    return V::from(true);
+  }
+  if (method == "commit" || method == "rollback") {
+    if (session->state == State::None)
+      fail("no active transaction");
+    if (method == "commit" && session->state == State::Failed)
+      fail("transaction is failed; rollback required");
+    bson_error_t e{};
+    if (method == "rollback") {
+      const bool ok = mongoc_client_session_abort_transaction(session->transaction, &e);
+      session->clear_transaction();
+      if (!ok)
+        error("rollback", e);
+      return V::from(true);
+    }
+    Bson reply(bson_new());
+    // Do not use with_transaction: Axon never replays application statements.
+    // libmongoc's commit API may retry the commit command once per its specification.
+    const bool ok = mongoc_client_session_commit_transaction(session->transaction, reply.get(), &e);
+    session->state = State::Uncertain;
+    if (!ok)
+      fail("transaction commit outcome is unknown; close and reconnect explicitly; do not replay (domain " +
+           std::to_string(e.domain) + ", code " + std::to_string(e.code) + ")");
+    check(control);
+    session->clear_transaction();
+    return V::from(true);
+  }
+  if (session->state == State::Failed)
+    fail("transaction is failed; rollback required");
+  struct FailureGuard {
+    Impl::Session &session;
+    int exceptions = std::uncaught_exceptions();
+    ~FailureGuard() {
+      if (std::uncaught_exceptions() > exceptions && session.state == State::Active)
+        session.state = State::Failed;
+    }
+  } failure_guard{*session};
   const bool find = method == "find" || method == "find_one",
              read_indexes = method == "list_indexes";
   const bool insert = method == "insert_one", update = method == "update_one",
@@ -219,6 +334,8 @@ V NativeMongodbDriver::call(const std::string &method,
   const bool erase = method == "delete_one", aggregate = method == "aggregate";
   const bool index = method == "create_index",
              drop_index = method == "drop_index";
+  if (session->transaction && (index || read_indexes || drop_index))
+    fail("index operations are unsupported inside transactions; rollback required");
   if (!find && !read_indexes && !insert && !update && !replace && !erase &&
       !aggregate && !index && !drop_index)
     fail("unsupported operation " + method);
@@ -228,6 +345,9 @@ V NativeMongodbDriver::call(const std::string &method,
   const auto raw_options = options(method, args);
   const auto bound = limits(raw_options);
   Bson opts(bson_new());
+  bson_error_t session_error{};
+  if (session->transaction && !mongoc_client_session_append(session->transaction, opts.get(), &session_error))
+    error("append transaction session", session_error);
   if (find || read_indexes || aggregate || index || drop_index)
     BSON_APPEND_INT64(
         opts.get(), "maxTimeMS",
@@ -279,6 +399,9 @@ V NativeMongodbDriver::call(const std::string &method,
   Collection collection(mongoc_client_get_collection(
       session->client, session->database.c_str(), collection_name.c_str()));
   bson_error_t e{};
+  std::unique_ptr<mongoc_read_prefs_t, decltype(&mongoc_read_prefs_destroy)> primary(
+      session->transaction ? mongoc_read_prefs_new(MONGOC_READ_PRIMARY) : nullptr,
+      &mongoc_read_prefs_destroy);
   if (find || read_indexes || aggregate) {
     Cursor cursor;
     if (find) {
@@ -287,7 +410,7 @@ V NativeMongodbDriver::call(const std::string &method,
       forbid_code(query, false);
       auto filter = to_bson(query, bound.canonical);
       cursor.reset(mongoc_collection_find_with_opts(
-          collection.get(), filter.get(), opts.get(), nullptr));
+          collection.get(), filter.get(), opts.get(), primary.get()));
     } else if (aggregate) {
       if (args[2].kind != V::Kind::List)
         fail("pipeline must be a list");
@@ -300,7 +423,7 @@ V NativeMongodbDriver::call(const std::string &method,
       auto encoded = to_bson(pipeline, bound.canonical);
       cursor.reset(mongoc_collection_aggregate(collection.get(),
                                                MONGOC_QUERY_NONE, encoded.get(),
-                                               opts.get(), nullptr));
+                                               opts.get(), primary.get()));
     } else
       cursor.reset(mongoc_collection_find_indexes_with_opts(collection.get(),
                                                             opts.get()));
@@ -440,5 +563,30 @@ V NativeMongodbDriver::call(const std::string &method,
     error(method, e);
   check(control);
   return result;
+}
+void NativeMongodbDriver::release_owner(uintptr_t owner) noexcept {
+  try {
+    std::vector<std::shared_ptr<Impl::Session>> sessions;
+    {
+      std::lock_guard<std::mutex> lock(impl->mutex);
+      for (const auto &entry : impl->sessions)
+        sessions.push_back(entry.second);
+    }
+    for (auto &session : sessions) {
+      std::lock_guard<std::recursive_timed_mutex> lock(session->mutex);
+      if (session->state == Impl::Session::Transaction::None || session->owner != owner)
+        continue;
+      if (session->state == Impl::Session::Transaction::Uncertain)
+        session->close();
+      else {
+        bson_error_t e{};
+        if (mongoc_client_session_abort_transaction(session->transaction, &e))
+          session->clear_transaction();
+        else
+          session->close();
+      }
+    }
+  } catch (...) {
+  }
 }
 } // namespace axon

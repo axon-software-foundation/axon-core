@@ -40,7 +40,7 @@ main {
     caps=db->capabilities(connection)
     if caps["driver"]!="mongodb" or caps["execution"]!="external_process" {raise "Driver identity"}
     if caps["documents"]!=true or caps["aggregation"]!=true or caps["indexes"]!=true {raise "Missing implemented capability"}
-    if caps["sql"] or caps["transactions"] or caps["bulk_write"] or caps["change_streams"] or caps["cancellation"] {raise "Unsupported capability advertised"}
+    if caps["sql"] or caps["bulk_write"] or caps["change_streams"] or caps["cancellation"] {raise "Unsupported capability advertised"}
     if db->is_open(db->connection(collection))!=true {raise "Named connection"}
     if db->validate(MongoExample.database["records"])!=true {raise "Pure flow registry"}
     expect_data_error(func(){db->query(connection,"SELECT 1")})

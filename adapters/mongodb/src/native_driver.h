@@ -7,7 +7,7 @@ public:
   ~NativeMongodbDriver();
   AxonValue call(const std::string &, const std::vector<AxonValue> &,
                  std::shared_ptr<const ExecutionControl>, uintptr_t);
-  void release_owner(uintptr_t) noexcept {}
+  void release_owner(uintptr_t) noexcept;
 
 private:
   struct Impl;

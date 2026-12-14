@@ -13,7 +13,7 @@ import time
 from urllib.parse import quote
 
 
-def tls_files(root, ip_identity=False):
+def tls_files(root, ip_identity=False, cluster_identity=False):
     openssl = shutil.which("openssl")
     if not openssl:
         raise SystemExit("OpenSSL is required for the TLS fixture")
@@ -32,7 +32,7 @@ def tls_files(root, ip_identity=False):
         f"[server]\nsubjectAltName={identity}\n"
         "basicConstraints=critical,CA:FALSE\n"
         "keyUsage=critical,digitalSignature,keyEncipherment\n"
-        "extendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\n"
+        f"extendedKeyUsage={'serverAuth,clientAuth' if cluster_identity else 'serverAuth'}\nsubjectKeyIdentifier=hash\n"
         "authorityKeyIdentifier=keyid,issuer\n", encoding="utf-8")
     env = dict(os.environ, OPENSSL_CONF=str(conf))
     commands = [
@@ -63,6 +63,7 @@ def main():
     parser.add_argument("--adapter", required=True)
     parser.add_argument("--tls", action="store_true")
     parser.add_argument("--tls-ip", action="store_true", help="Use an IP SAN instead of a DNS SAN")
+    parser.add_argument("--replica-set", action="store_true", help="Owned single-node replica set for transactions")
     args = parser.parse_args()
     if args.tls_ip and not args.tls:
         parser.error("--tls-ip requires --tls")
@@ -82,9 +83,15 @@ def main():
                "--auth", "--quiet"]
         if os.name != "nt":
             cmd.append("--nounixsocket")
+        if args.replica_set:
+            key = root / "replica.key"
+            key.write_text(secrets.token_urlsafe(48).replace("-", "A").replace("_", "B"), encoding="ascii")
+            key.chmod(0o600)
+            cmd += ["--replSet", "axon_fixture", "--keyFile", str(key),
+                    "--setParameter", "enableTestCommands=1"]
         tls = ""
         if args.tls:
-            pem, ca = tls_files(root, args.tls_ip)
+            pem, ca = tls_files(root, args.tls_ip, cluster_identity=args.replica_set)
             cmd += ["--tlsMode", "requireTLS", "--tlsCertificateKeyFile", str(pem),
                     "--tlsCAFile", str(ca), "--tlsAllowConnectionsWithoutCertificates"]
             tls = "&tls=true&tlsCAFile=" + quote(str(ca).replace("\\", "/"), safe="")
@@ -105,6 +112,9 @@ def main():
                         if time.monotonic() >= deadline:
                             raise TimeoutError("Owned mongod did not start")
                         time.sleep(0.1)
+                if args.replica_set:
+                    subprocess.run([helper, "--init-replica", "AXON_MONGODB_BOOTSTRAP_URI", f"{good_host}:{port}"],
+                                   env=env, check=True, capture_output=True, timeout=45)
                 subprocess.run([helper, "AXON_MONGODB_BOOTSTRAP_URI", "axon_fixture", "AXON_MONGODB_FIXTURE_PASSWORD", "root"],
                                env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
                 password = quote(env["AXON_MONGODB_FIXTURE_PASSWORD"], safe="")
@@ -136,7 +146,22 @@ def main():
                 subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_acceptance.py")),
                                 "--axon", axon, "--adapter", adapter, "--config", str(profile)],
                                env=env, check=True, timeout=130)
+                if args.replica_set:
+                    subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
+                                    "--axon", axon, "--adapter", adapter, "--config", str(profile),
+                                    "--admin-helper", helper], env=env, check=True, timeout=140)
+                else:
+                    subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
+                                    "--axon", axon, "--adapter", adapter, "--config", str(profile),
+                                    "--standalone"], env=env, check=True, timeout=130)
                 print("PASS owned MongoDB fixture: real SCRAM service" + (", verified TLS and negative identities" if args.tls else ""))
+            except Exception:
+                diagnostic = (root / "mongod.log").read_text(errors="replace")[-16000:]
+                for name in ["AXON_MONGODB_FIXTURE_PASSWORD", "AXON_MONGODB_READ_PASSWORD"]:
+                    if env.get(name):
+                        diagnostic = diagnostic.replace(env[name], "[redacted]")
+                print("Owned MongoDB failure diagnostics:\n" + diagnostic, file=sys.stderr)
+                raise
             finally:
                 if server.poll() is None:
                     server.terminate()

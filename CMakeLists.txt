@@ -256,6 +256,12 @@ if(BUILD_TESTING)
             --admin-helper "${AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE}"
             --axon $<TARGET_FILE:axon> --adapter "${AXON_MONGODB_ADAPTER_TEST_EXECUTABLE}" --tls --tls-ip)
         set_tests_properties(mongodb.managed_ip PROPERTIES TIMEOUT 240)
+        add_test(NAME mongodb.transactions COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_mongodb_fixture.py"
+            --mongod "${AXON_MONGODB_SERVER_EXECUTABLE}"
+            --admin-helper "${AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE}"
+            --axon $<TARGET_FILE:axon> --adapter "${AXON_MONGODB_ADAPTER_TEST_EXECUTABLE}" --tls --replica-set)
+        set_tests_properties(mongodb.transactions PROPERTIES TIMEOUT 300)
     endif()
     add_test(NAME sql.native COMMAND axon_test_sql)
     set_tests_properties(sql.native PROPERTIES TIMEOUT 30)

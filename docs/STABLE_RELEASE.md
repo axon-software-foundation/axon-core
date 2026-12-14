@@ -38,7 +38,8 @@ The optional external DuckDB adapter and common db-> API require exact-commit pl
 DuckDB must remain outside the base build/package. PostgreSQL is added in unreleased source with independent service/client prerequisites; require
 exact-commit native/TLS/platform acceptance. MongoDB's first document-adapter milestone is in
 unreleased source; require real SCRAM/TLS, type and extracted-package acceptance before the next
-beta. Replica-set transactions, bulk writes and change streams remain later gates;
+beta. Replica-set transactions require their own exact-commit native acceptance;
+bulk writes and change streams remain later gates;
 additional document/key-value engines need capability-specific contracts. Shell
 arguments/environment/stdin, MCP, gRPC, scraping, additional providers, context/RAG automation,
 training and mesh stay visible in ROADMAP.md. Prefer native computation and compact context

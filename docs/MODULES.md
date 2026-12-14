@@ -318,7 +318,9 @@ See [HTTP_STATUS.md](HTTP_STATUS.md), [SECURITY.md](../SECURITY.md) and [ROADMAP
 MongoDB uses the same db-> lifecycle with document-specific CRUD, aggregation and index
 operations through an independently installed adapter. It does not translate SQL. See
 [MONGODB.md](MONGODB.md) for exact native/canonical BSON types, limits, errors and external
-service/client prerequisites. Transactions, bulk writes and change streams remain pending.
+service/client prerequisites. Replica-set transactions use the existing begin/commit/rollback
+facade with adapter >=0.2.0; see [MONGODB_TRANSACTIONS.md](MONGODB_TRANSACTIONS.md).
+Bulk writes and change streams remain pending.
 The following is pure validation; it does not contact or install MongoDB.
 
 <!-- axon-check: run -->

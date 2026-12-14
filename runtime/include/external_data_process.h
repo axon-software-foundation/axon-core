@@ -14,6 +14,7 @@ public:
     ExternalDataProcess& operator=(const ExternalDataProcess&)=delete;
     AxonValue call(const std::string&,const std::vector<AxonValue>&,uintptr_t,const ExecutionControl&);
     bool alive() const;
+    bool supports(const std::string& feature) const;
 private:
     struct Impl;
     std::unique_ptr<Impl> impl;

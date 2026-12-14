@@ -141,6 +141,8 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         const auto caps=impl->drivers.at(entry.driver)->capabilities();
         out.dict["execution"]=Value::from(std::string(impl->drivers.at(entry.driver)->execution_mode()));
         out.dict["sql"]=Value::from(caps.sql);out.dict["transactions"]=Value::from(caps.transactions);
+        if(entry.driver=="mongodb")
+            out.dict["transactions"]=impl->drivers.at(entry.driver)->call("transaction_supported",{entry.native},control,owner);
         out.dict["bound_parameters"]=Value::from(caps.bound_parameters);out.dict["query_limits"]=Value::from(caps.query_limits);
         out.dict["cancellation"]=Value::from(caps.cancellation);out.dict["parquet"]=Value::from(caps.parquet);
         out.dict["savepoints"]=Value::from(caps.savepoints);
