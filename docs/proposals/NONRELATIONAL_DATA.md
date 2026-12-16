@@ -2,7 +2,7 @@
 
 Status: design contract with an initial implementation in unreleased source.
 See [MONGODB.md](../MONGODB.md) for the exact implemented surface and limitations; replica-set transactions are implemented in adapter >=0.2.0;
-bulk writes and change streams remain proposed. This proposal alone is not implementation evidence.
+collection-level bulk writes are implemented in adapter >=0.3.0; change streams remain proposed. This proposal alone is not implementation evidence.
 Implementation base: main `e29ccace604e9eb1dc292d5dfcd1068d587373bc`.
 
 ## Purpose and boundary
@@ -60,7 +60,7 @@ may invalidate a previously reported capability; handle the server error explici
 
 First milestone: CRUD, aggregation, indexes, bounded reads, type conversion, lifecycle and
 recovery. Explicit session transactions now have separate real replica-set acceptance in
-[MONGODB_TRANSACTIONS.md](../MONGODB_TRANSACTIONS.md). Bulk writes remain the next milestone.
+[MONGODB_TRANSACTIONS.md](../MONGODB_TRANSACTIONS.md). Bulk writes are covered by [MONGODB_BULK.md](../MONGODB_BULK.md).
 Change streams belong to the later service/streaming milestone.
 Do not report the entire non-relational layer complete after the first connector milestone.
 

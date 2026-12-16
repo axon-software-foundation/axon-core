@@ -138,3 +138,19 @@ collections/default _id indexes can remain. Failures may leave test records in t
 namespace. Use a disposable database. Run `axon run examples/validation/mongodb_json.axon` or
 `axon run examples/validation/mongodb_transactions.axon` after the builds in
 [the complete transaction guide](../docs/MONGODB_TRANSACTIONS.md).
+
+### MongoDB bulk writes
+
+- `validation/mongodb_bulk.axon`: twelve MongoDB-only groups using
+  `examples/config/mongodb.local.json`, with all six models, aggregate counts, indexed partial
+  errors, generated/exact IDs, binary/upserts, full prevalidation, budgets and parallel sessions.
+  A replica set additionally runs transaction/owner/cleanup groups 09-11. Empty collections can
+  remain after generated records are deleted. A failed many-write model can have partial effects.
+- `validation/mongodb_bulk_uncertain.axon`: owned-fixture-only insert/update connection failures;
+  it needs generated private case JSON and must not be run directly against an operator service.
+
+Run from the repository/package root after the [complete 0.3.0 builds](../docs/MONGODB_BULK.md).
+Copy the existing config/mongodb.local.example.json only if you have not customized the ignored
+local profile; set the external SDK runtime path, adapter path and URI for a disposable database.
+Use mongodb.bulk and mongodb.bulk_transactions CTest names with --no-tests=error to confirm
+both real acceptance cases were registered. Existing MongoDB examples remain available.

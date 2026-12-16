@@ -429,3 +429,20 @@ and legacy-adapter transaction rejection that preserves CRUD. Protocol fakes rem
 transaction semantics use a real MongoDB service. Builds and direct examples are documented in
 [MONGODB_TRANSACTIONS.md](MONGODB_TRANSACTIONS.md). Native Windows/macOS and any additional
 server/SDK/deployment must establish their own exact-commit evidence.
+
+## MongoDB bulk writes
+
+`mongodb.bulk` runs the twelve-group MongoDB-only JSON example on an owned standalone service;
+transaction-only groups are explicitly skipped there. `mongodb.bulk_transactions` runs the same
+example on an owned SCRAM/TLS replica set, including transaction isolation/rollback/owner cleanup,
+then fails a first insert and an update after an earlier duplicate through real command failpoints.
+The second case protects against SDK aggregates masking a later transport failure. No write replay
+or successful partial envelope is accepted after those failures. `db.external_transport` additionally
+rejects bulk calls locally for a legacy MongoDB adapter without damaging its existing CRUD.
+
+The Axon example verifies all six models, original indexes, exact BSON IDs/native binary/upserts,
+ordered prefix versus skipped suffix, unordered/no-match behavior, partial many-write effects,
+1000/1001 model limits, aggregate BSON and metadata budgets, prevalidation without writes and
+independent sessions. The original CRUD/transaction/interop/SQL tests remain active. Models that
+fail outside a transaction may themselves have changed some documents; reported counters are
+not a full reconciliation. See [MONGODB_BULK.md](MONGODB_BULK.md) for exact semantics and builds.

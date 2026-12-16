@@ -320,7 +320,8 @@ operations through an independently installed adapter. It does not translate SQL
 [MONGODB.md](MONGODB.md) for exact native/canonical BSON types, limits, errors and external
 service/client prerequisites. Replica-set transactions use the existing begin/commit/rollback
 facade with adapter >=0.2.0; see [MONGODB_TRANSACTIONS.md](MONGODB_TRANSACTIONS.md).
-Bulk writes and change streams remain pending.
+Collection-level bulk writes are implemented in adapter >=0.3.0; see [MONGODB_BULK.md](MONGODB_BULK.md).
+Change streams remain pending.
 The following is pure validation; it does not contact or install MongoDB.
 
 <!-- axon-check: run -->

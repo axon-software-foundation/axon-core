@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           export LD_LIBRARY_PATH="$RUNNER_TEMP/mongo-client-sdk/lib:${LD_LIBRARY_PATH:-}"
-          adapter="$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.2.0-linux-x86_64/bin/axon-db-mongodb"
+          adapter="$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.3.0-linux-x86_64/bin/axon-db-mongodb"
           cmake -S . -B build-mongodb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DAXON_WARNINGS_AS_ERRORS=ON -DAXON_MONGODB_ADAPTER_TEST_EXECUTABLE="$adapter" -DAXON_MONGODB_SERVER_EXECUTABLE="$RUNNER_TEMP/mongo-server/mongodb-linux-x86_64-ubuntu2204-7.0.30/bin/mongod" -DAXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE="$PWD/build-mongodb-adapter/axon_mongodb_fixture_admin"
           cmake --build build-mongodb --parallel 4
           ctest --test-dir build-mongodb -C Release --output-on-failure
@@ -135,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$PWD/build-mongodb-client-sdk/sdk/bin:$PATH"
-          adapter="$(cygpath -m "$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.2.0-windows-x64/bin/axon-db-mongodb.exe")"
+          adapter="$(cygpath -m "$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.3.0-windows-x64/bin/axon-db-mongodb.exe")"
           server="$(cygpath -m "$PWD/fixture-mongodb/mongodb-win32-x86_64-windows-7.0.30/bin/mongod.exe")"
           helper="$(cygpath -m "$PWD/build-mongodb-adapter/axon_mongodb_fixture_admin.exe")"
           cmake -S . -B build-mongodb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DOPENSSL_ROOT_DIR="$(cygpath -m /ucrt64)" -DPython3_EXECUTABLE="$(cygpath -m "$(command -v python)")" -DAXON_STATIC_RUNTIME=ON -DAXON_WARNINGS_AS_ERRORS=ON -DAXON_MONGODB_ADAPTER_TEST_EXECUTABLE="$adapter" -DAXON_MONGODB_SERVER_EXECUTABLE="$server" -DAXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE="$helper"

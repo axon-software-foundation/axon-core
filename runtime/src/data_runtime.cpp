@@ -114,7 +114,7 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
     static const std::map<std::string,std::pair<size_t,size_t>> document_calls={
         {"find",{2,4}},{"find_one",{2,4}},{"insert_one",{3,4}},
         {"update_one",{4,5}},{"replace_one",{4,5}},{"delete_one",{3,4}},
-        {"aggregate",{3,4}},{"create_index",{3,4}},{"list_indexes",{2,3}},{"drop_index",{3,4}}
+        {"aggregate",{3,4}},{"create_index",{3,4}},{"list_indexes",{2,3}},{"drop_index",{3,4}},{"bulk_write",{3,4}}
     };
     const auto document=document_calls.find(name);
     const bool is_document=document!=document_calls.end();
@@ -148,11 +148,15 @@ Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
         out.dict["savepoints"]=Value::from(caps.savepoints);
         out.dict["documents"]=Value::from(caps.documents);out.dict["aggregation"]=Value::from(caps.aggregation);
         out.dict["bulk_write"]=Value::from(caps.bulk_write);out.dict["indexes"]=Value::from(caps.indexes);
+        if(entry.driver=="mongodb")
+            out.dict["bulk_write"]=impl->drivers.at(entry.driver)->call("bulk_supported",{entry.native},control,owner);
         out.dict["canonical_ejson"]=Value::from(caps.canonical_ejson);out.dict["change_streams"]=Value::from(caps.change_streams);
         return out;
     }
     if(is_document && !impl->drivers.at(entry.driver)->capabilities().documents)
         throw std::runtime_error("DataError: document operation is not supported by driver "+entry.driver);
+    if(name=="bulk_write" && !impl->drivers.at(entry.driver)->capabilities().bulk_write)
+        throw std::runtime_error("DataError: bulk_write is not supported by driver "+entry.driver);
     auto forwarded=args;forwarded[0]=entry.native;
     Value result=impl->drivers.at(entry.driver)->call(name,forwarded,control,owner);
     if(name=="close"&&result.b) {

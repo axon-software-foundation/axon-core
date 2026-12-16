@@ -1,0 +1,257 @@
+# MongoDB-only bulk acceptance. Run from the repository root with the local JSON profile.
+flow MongoBulk {debug=false}
+func bulk_check(condition, message) {if condition==false {raise message}}
+func bulk_error(action) {
+    caught=false
+    try {action()} catch err {
+        if err.find("DataError:")!=0 {raise err}
+        caught=true
+    }
+    bulk_check(caught,"Expected DataError")
+    return true
+}
+func independent_bulk(config, collection, id) {
+    connection=db->connect(config)
+    try {
+        receipt=db->bulk_write(connection,collection,[
+            {"insert_one":{"document":{"_id":id,"value":1}}},
+            {"update_one":{"filter":{"_id":id},"update":{"$inc":{"value":1}}}}
+        ])
+        bulk_check(receipt["ok"] and receipt["inserted_count"]==1 and receipt["modified_count"]==1,"Independent bulk")
+        db->close(connection)
+        return id
+    } catch err {db->close(connection) raise err}
+}
+func unfinished_bulk(connection, collection, fail_branch) {
+    db->begin(connection)
+    receipt=db->bulk_write(connection,collection,[{"insert_one":{"document":{"_id":"unfinished"}}}])
+    bulk_check(receipt["ok"],"Unfinished bulk failed")
+    if fail_branch {raise "Deliberate bulk owner failure"}
+    return true
+}
+main {
+    config=file->read("examples/config/mongodb.local.json")
+    bulk_check(typeof(config)=="dict","MongoDB configuration must be an object")
+    connection=db->connect(config)
+    observer=db->connect(config)
+    ejson={"encoding":"canonical_ejson"}
+    try {
+        capabilities=db->capabilities(connection)
+        bulk_check(capabilities["bulk_write"],"Upgrade the external MongoDB adapter to >=0.3.0")
+        seed=db->insert_one(connection,"axon_bulk_runs",{"purpose":"bulk acceptance"},ejson)
+        seed_id=seed["inserted_id"]
+        collection="axon_bulk_"+seed_id["$oid"]
+        print("Bulk collection: ",collection)
+
+        receipt=db->bulk_write(connection,collection,[
+            {"insert_one":{"document":{"_id":"a","value":1}}},
+            {"update_one":{"filter":{"_id":"a"},"update":{"$set":{"value":2}}}},
+            {"replace_one":{"filter":{"_id":"a"},"replacement":{"_id":"a","value":3}}},
+            {"delete_one":{"filter":{"_id":"a"}}}
+        ])
+        bulk_check(receipt["ok"] and receipt["acknowledged"] and receipt["ordered"],"Bulk status")
+        bulk_check(receipt["inserted_count"]==1 and receipt["matched_count"]==2 and receipt["modified_count"]==2 and receipt["deleted_count"]==1,"Mixed counts")
+        bulk_check(receipt["completed_indexes"].size()==4 and receipt["write_errors"].size()==0,"Mixed outcomes")
+        bulk_check(receipt["inserted_ids"][0]["index"]==0 and receipt["inserted_ids"][0]["id"]=="a","Inserted identity")
+        bulk_check(db->find_one(connection,collection,{"_id":"a"})==null,"Delete result")
+        receipt=db->bulk_write(connection,collection,[
+            {"insert_one":{"document":{"_id":"many_a","group":"many","value":1}}},
+            {"insert_one":{"document":{"_id":"many_b","group":"many","value":2}}},
+            {"insert_one":{"document":{"_id":"many_c","group":"many","value":3}}},
+            {"update_many":{"filter":{"group":"many"},"update":{"$inc":{"value":1}}}},
+            {"delete_many":{"filter":{"group":"many","value":{"$gte":3}}}}
+        ])
+        bulk_check(receipt["ok"] and receipt["inserted_count"]==3 and receipt["matched_count"]==3 and receipt["modified_count"]==3 and receipt["deleted_count"]==2,"Many-model document counts")
+        bulk_check(db->find_one(connection,collection,{"_id":"many_a"})["value"]==2,"Many-model data")
+        print("PASS BULK 01: all six mixed write models and aggregate document counts")
+
+        db->insert_one(connection,collection,{"_id":"dup","value":0})
+        receipt=db->bulk_write(connection,collection,[
+            {"insert_one":{"document":{"_id":"first","value":1}}},
+            {"insert_one":{"document":{"_id":"dup"}}},
+            {"insert_one":{"document":{"_id":"skipped"}}},
+            {"update_one":{"filter":{"_id":"first"},"update":{"$set":{"value":99}}}}
+        ])
+        bulk_check(receipt["ok"]==false and receipt["acknowledged"],"Known partial status")
+        bulk_check(receipt["write_errors"].size()==1 and receipt["write_errors"][0]["index"]==1 and receipt["write_errors"][0]["code"]==11000,"Ordered error index/code")
+        bulk_check(receipt["inserted_count"]==1 and receipt["completed_indexes"].size()==1,"Partial counts")
+        bulk_check(receipt["skipped_indexes"].size()==2 and receipt["skipped_indexes"][0]==2 and receipt["skipped_indexes"][1]==3,"Skipped indexes")
+        bulk_check(db->find_one(connection,collection,{"_id":"first"})["value"]==1,"Ordered stop")
+        bulk_check(db->find_one(connection,collection,{"_id":"skipped"})==null,"Skipped write occurred")
+        bulk_check(dict->has(receipt["write_errors"][0],"message")==false,"Server text leaked")
+        print("Ordered partial result: ",json->stringify(receipt))
+        print("PASS BULK 02: ordered partial errors retain confirmed results and skip the suffix")
+
+        receipt=db->bulk_write(connection,collection,[
+            {"insert_one":{"document":{"_id":"dup"}}},
+            {"insert_one":{"document":{"_id":"unordered_ok"}}},
+            {"update_one":{"filter":{"_id":"no_match"},"update":{"$set":{"value":1}}}},
+            {"insert_one":{"document":{"_id":"dup"}}},
+            {"delete_one":{"filter":{"_id":"no_match"}}}
+        ],{"ordered":false})
+        bulk_check(receipt["ok"]==false and receipt["ordered"]==false,"Unordered status")
+        bulk_check(receipt["write_errors"].size()==2 and receipt["write_errors"][0]["index"]==0 and receipt["write_errors"][1]["index"]==3,"Mixed command error indexes")
+        bulk_check(receipt["completed_indexes"].size()==3 and receipt["skipped_indexes"].size()==0,"Unordered continuation")
+        bulk_check(receipt["inserted_count"]==1 and receipt["matched_count"]==0 and receipt["deleted_count"]==0,"No-match counts")
+        bulk_check(receipt["inserted_ids"][0]["index"]==1,"Original insert index")
+        db->insert_one(connection,collection,{"_id":"many_valid","bucket":"mixed_types","value":0})
+        db->insert_one(connection,collection,{"_id":"many_invalid","bucket":"mixed_types","value":"not_numeric"})
+        failed_many=false
+        try {
+            receipt=db->bulk_write(connection,collection,[{"update_many":{"filter":{"bucket":"mixed_types"},"update":{"$inc":{"value":1}}}}])
+            bulk_check(receipt["ok"]==false and receipt["write_errors"][0]["index"]==0,"Failing many model was reported successful")
+            failed_many=true
+        } catch err {
+            if err.find("DataError:")!=0 or err.find("outcome is unknown")<0 {raise err}
+            failed_many=true
+        }
+        observed=db->find_one(connection,collection,{"_id":"many_valid"})["value"]
+        bulk_check(failed_many and (observed==0 or observed==1),"Many-model failure reconciliation")
+        bulk_check(db->find_one(connection,collection,{"_id":"many_invalid"})["value"]=="not_numeric","Invalid value changed")
+        print("Failed many-model effects require reconciliation; observed valid value: ",observed)
+        print("PASS BULK 03: unordered indexes, no-match semantics and non-atomic many-model failure")
+
+        generated=db->bulk_write(connection,collection,[
+            {"insert_one":{"document":{"amount":{"$numberDecimal":"123.4500"}}}},
+            {"insert_one":{"document":{"_id":"typed","long":{"$numberLong":"9223372036854775807"},"payload":{"$binary":{"base64":"AAH/","subType":"00"}}}}},
+            {"insert_one":{"document":{"_id":{"$numberLong":"9223372036854775807"},"value":"exact identifier"}}}
+        ],ejson)
+        bulk_check(generated["ok"] and generated["inserted_count"]==3,"Canonical inserts")
+        generated_id=generated["inserted_ids"][0]["id"]
+        bulk_check(typeof(generated_id["$oid"])=="string","Generated ObjectId")
+        bulk_check(generated["inserted_ids"][2]["id"]["$numberLong"]=="9223372036854775807","Exact inserted identifier")
+        bulk_check(db->find_one(connection,collection,{"_id":generated_id},ejson)["amount"]["$numberDecimal"]=="123.4500","Exact decimal")
+        binary=db->find_one(connection,collection,{"_id":"typed"},{"projection":{"_id":1,"payload":1}})["payload"]
+        receipt=db->bulk_write(connection,collection,[{"insert_one":{"document":{"_id":"binary_bulk","payload":binary}}}])
+        bulk_check(receipt["ok"] and typeof(db->find_one(connection,collection,{"_id":"binary_bulk"})["payload"])=="bytes","Native binary")
+        upserts=db->bulk_write(connection,collection,[
+            {"update_one":{"filter":{"_id":"upsert"},"update":{"$set":{"value":{"$numberLong":"9007199254740992"}}},"upsert":true}},
+            {"replace_one":{"filter":{"_id":"replace_upsert"},"replacement":{"_id":"replace_upsert","value":{"$numberInt":"5"}},"upsert":true}}
+        ],ejson)
+        bulk_check(upserts["ok"] and upserts["upserted_count"]==2 and upserts["upserted_ids"].size()==2,"Upsert counts")
+        bulk_check(upserts["upserted_ids"][0]["index"]==0 and upserts["upserted_ids"][1]["index"]==1,"Upsert indexes")
+        print("PASS BULK 04: canonical BSON, generated/exact IDs, native binary and indexed upserts")
+
+        invalid=[
+            {"unknown_operation":{}},
+            {"insert_one":{"document":{"missing":"id"}}},
+            {"update_one":{"update":{"$set":{"value":1}}}},
+            {"replace_one":{"filter":{},"replacement":{"missing":"id"}}},
+            {"drop_collection":{}},
+            {"insert_one":{"document":{"_id":"bad"},"upsert":true}},
+            {"update_one":{"filter":{},"update":{"invalid_modifier":1}}},
+            {"update_one":{"filter":{"$where":"return true"},"update":{"$set":{"value":1}}}}
+        ]
+        for bad in invalid {
+            bulk_error(func(){db->bulk_write(connection,collection,[{"insert_one":{"document":{"_id":"invalid_probe"}}},bad])})
+            bulk_check(db->find_one(connection,collection,{"_id":"invalid_probe"})==null,"Prevalidation allowed a partial write")
+        }
+        bulk_error(func(){db->bulk_write(connection,collection,[])})
+        bulk_error(func(){db->bulk_write(connection,collection,{})})
+        bulk_error(func(){db->bulk_write(connection,collection,[{"delete_one":{"filter":{}}}],{"ordered":"false"})})
+        bulk_error(func(){db->bulk_write(connection,collection,[{"delete_one":{"filter":{}}}],{"unknown":true})})
+        print("PASS BULK 05: complete local prevalidation before any write and healthy recovery")
+
+        many=[]
+        i=0
+        while i<1000 {
+            many.append({"insert_one":{"document":{"_id":"boundary_"+json->stringify(i),"batch":"boundary"}}})
+            i=i+1
+        }
+        receipt=db->bulk_write(connection,collection,many)
+        bulk_check(receipt["ok"] and receipt["inserted_count"]==1000,"1000-operation boundary")
+        many.append({"insert_one":{"document":{"_id":"over_boundary"}}})
+        bulk_error(func(){db->bulk_write(connection,collection,many)})
+        bulk_check(db->find_one(connection,collection,{"_id":"over_boundary"})==null,"Over-limit write")
+        deletes=[] i=0
+        while i<1000 {deletes.append({"delete_one":{"filter":{"_id":"boundary_"+json->stringify(i)}}}) i=i+1}
+        receipt=db->bulk_write(connection,collection,deletes)
+        bulk_check(receipt["ok"] and receipt["deleted_count"]==1000,"Boundary cleanup")
+        probe=[{"insert_one":{"document":{"_id":"limit_probe"}}},{"insert_one":{"document":{"_id":"limit_probe_2"}}}]
+        bulk_error(func(){db->bulk_write(connection,collection,probe,{"max_rows":1})})
+        bulk_error(func(){db->bulk_write(connection,collection,probe,{"max_bytes":8})})
+        bulk_check(db->find_one(connection,collection,{"_id":"limit_probe"})==null,"Metadata preflight wrote data")
+        print("PASS BULK 06: operation-count boundary and metadata budgets before dispatch")
+
+        payload="x"
+        while payload.size()<4194304 {payload=payload+payload}
+        bulk_error(func(){db->bulk_write(connection,collection,[
+            {"insert_one":{"document":{"_id":"oversized_a","payload":payload}}},
+            {"insert_one":{"document":{"_id":"oversized_b","payload":payload}}}
+        ])})
+        bulk_check(db->find_one(connection,collection,{"_id":"oversized_a"})==null,"Oversized batch partially written")
+        payload=""
+        print("PASS BULK 07: aggregate BSON request budget rejects oversized batches before dispatch")
+
+        parallel {
+            left=independent_bulk(config,collection,"parallel_a")
+            right=independent_bulk(config,collection,"parallel_b")
+        }
+        bulk_check(left=="parallel_a" and right=="parallel_b","Independent parallel bulks")
+        print("PASS BULK 08: independent real bulk operations in parallel")
+
+        if capabilities["transactions"] {
+            db->begin(connection)
+            receipt=db->bulk_write(connection,collection,[{"insert_one":{"document":{"_id":"tx_commit"}}}])
+            bulk_check(receipt["ok"] and receipt["in_transaction"] and receipt["transaction_failed"]==false,"Transactional receipt")
+            bulk_check(db->find_one(observer,collection,{"_id":"tx_commit"})==null,"Uncommitted bulk leaked")
+            db->commit(connection)
+            bulk_check(db->find_one(observer,collection,{"_id":"tx_commit"})!=null,"Bulk commit missing")
+            db->begin(connection)
+            db->bulk_write(connection,collection,[{"insert_one":{"document":{"_id":"tx_rollback"}}}])
+            db->rollback(connection)
+            bulk_check(db->find_one(observer,collection,{"_id":"tx_rollback"})==null,"Bulk rollback failed")
+            print("PASS BULK 09: real transaction session, observer isolation, commit and rollback")
+
+            db->begin(connection)
+            rejected=false
+            try {
+                receipt=db->bulk_write(connection,collection,[
+                    {"insert_one":{"document":{"_id":"tx_partial"}}},
+                    {"insert_one":{"document":{"_id":"dup"}}},
+                    {"insert_one":{"document":{"_id":"tx_skipped"}}}
+                ])
+                bulk_check(receipt["ok"]==false and receipt["transaction_failed"],"Failed transaction receipt")
+                rejected=true
+            } catch err {
+                if err.find("DataError:")!=0 {raise err}
+                rejected=true
+            }
+            bulk_check(rejected,"Transaction failure missing")
+            bulk_error(func(){db->commit(connection)})
+            bulk_error(func(){db->find(connection,collection)})
+            db->rollback(connection)
+            bulk_check(db->find_one(observer,collection,{"_id":"tx_partial"})==null,"Failed transaction retained bulk prefix")
+            db->begin(connection)
+            bulk_error(func(){db->bulk_write(connection,collection,[{"insert_one":{"document":{"_id":"tx_unordered"}}}],{"ordered":false})})
+            bulk_error(func(){db->commit(connection)})
+            db->rollback(connection)
+            print("PASS BULK 10: failed transactional bulk requires rollback and rejects unordered mode")
+
+            db->begin(connection)
+            parallel {blocked=bulk_error(func(){db->bulk_write(connection,collection,[{"insert_one":{"document":{"_id":"wrong_owner"}}}])}) other=true}
+            bulk_check(blocked,"Bulk owner guard")
+            db->rollback(connection)
+            parallel {left=unfinished_bulk(connection,collection,false) right=true}
+            bulk_check(db->find_one(observer,collection,{"_id":"unfinished"})==null,"Unfinished owner bulk persisted")
+            caught=false
+            try {parallel {left=unfinished_bulk(connection,collection,true) right=true}} catch err {caught=true}
+            bulk_check(caught and db->find_one(observer,collection,{"_id":"unfinished"})==null,"Failed owner bulk persisted")
+            print("PASS BULK 11: owner guard and unfinished successful/failed branch cleanup")
+        } else {print("SKIP BULK 09-11: use the managed replica fixture for transaction acceptance")}
+
+        cleanup=[]
+        for id in ["dup","first","unordered_ok","many_a","many_valid","many_invalid","typed","binary_bulk","upsert","replace_upsert","parallel_a","parallel_b","tx_commit"] {
+            cleanup.append({"delete_one":{"filter":{"_id":id}}})
+        }
+        cleanup.append({"delete_one":{"filter":{"_id":generated_id}}})
+        cleanup.append({"delete_one":{"filter":{"_id":{"$numberLong":"9223372036854775807"}}}})
+        receipt=db->bulk_write(connection,collection,cleanup,ejson)
+        bulk_check(receipt["ok"],"Bulk cleanup")
+        bulk_check(db->find(connection,collection,{},ejson).size()==0,"Generated records remain")
+        db->delete_one(connection,"axon_bulk_runs",{"_id":seed_id},ejson)
+        db->close(observer) db->close(connection)
+        print("PASS BULK 12: explicit bulk cleanup and connection lifecycle")
+    } catch err {db->close(observer) db->close(connection) raise err}
+    print("PASS MongoDB bulk acceptance")
+}

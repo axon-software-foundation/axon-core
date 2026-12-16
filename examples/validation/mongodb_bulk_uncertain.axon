@@ -1,0 +1,38 @@
+# Owned-fixture-only: the test helper arms a one-shot insert/update network failure first.
+flow MongoBulkUncertain {debug=false}
+main {
+    config=file->read("examples/config/mongodb.local.json")
+    fixture=file->read("mongodb-bulk-fixture.json")
+    collection=fixture["collection"]
+    connection=db->connect(config)
+    if fixture["mode"]=="mixed" {
+        db->insert_one(connection,collection,{"_id":"seed","value":0})
+        operations=[
+            {"insert_one":{"document":{"_id":"seed"}}},
+            {"insert_one":{"document":{"_id":"confirmed_prefix","value":1}}},
+            {"update_one":{"filter":{"_id":"seed"},"update":{"$set":{"value":99}}}},
+            {"delete_one":{"filter":{"_id":"confirmed_prefix"}}}
+        ]
+    } else {
+        operations=[{"insert_one":{"document":{"_id":"no_retry","value":1}}}]
+    }
+    caught=false
+    try {db->bulk_write(connection,collection,operations,{"ordered":false})} catch err {
+        if err.find("DataError:")!=0 or err.find("outcome is unknown")<0 {raise err}
+        caught=true
+    }
+    if caught==false {raise "Bulk transport failure was not reported as unknown"}
+    db->close(connection)
+    connection=db->connect(config)
+    # Failpoints close the command before execution: these assertions detect hidden replay.
+    if fixture["mode"]=="mixed" {
+        if db->find_one(connection,collection,{"_id":"seed"})["value"]!=0 {raise "Unknown update was replayed"}
+        if db->find_one(connection,collection,{"_id":"confirmed_prefix"})["value"]!=1 {raise "Confirmed prefix was lost or suffix continued"}
+        db->delete_one(connection,collection,{"_id":"seed"})
+        db->delete_one(connection,collection,{"_id":"confirmed_prefix"})
+    } else {
+        if db->find_one(connection,collection,{"_id":"no_retry"})!=null {raise "Unknown insert was replayed"}
+    }
+    db->close(connection)
+    print("PASS MongoDB bulk unknown outcome, no replay and explicit reconciliation: ",fixture["mode"])
+}

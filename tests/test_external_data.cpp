@@ -101,6 +101,8 @@ int main(int argc,char** argv) {
         cfg.dict["connection_string_env"]=str("AXON_LEGACY_TEST_URI");cfg.dict["executable"]=str(copy("legacy_mongo"));
         auto connection=runtime.call("connect",{cfg},nullptr,7);
         require(!runtime.call("capabilities",{connection},nullptr,7).dict.at("transactions").b,"legacy adapter advertised transactions");
+        require(!runtime.call("capabilities",{connection},nullptr,7).dict.at("bulk_write").b,"legacy adapter advertised bulk writes");
+        error([&]{runtime.call("bulk_write",{connection,str("records"),list()},nullptr,7);},"upgrade the external adapter");
         error([&]{runtime.call("begin",{connection},nullptr,7);},"upgrade the external adapter");
         require(runtime.call("find",{connection,str("records")},nullptr,7).list.empty(),"legacy CRUD was damaged");
         require(runtime.call("close",{connection},nullptr,7).b,"legacy close failed");

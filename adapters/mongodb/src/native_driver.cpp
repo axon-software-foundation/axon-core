@@ -1,5 +1,6 @@
 #include "native_driver.h"
 #include "bson_codec.h"
+#include "bulk_write.h"
 #include "data_wire.h"
 #include <chrono>
 #include <cstdlib>
@@ -334,10 +335,11 @@ V NativeMongodbDriver::call(const std::string &method,
   const bool erase = method == "delete_one", aggregate = method == "aggregate";
   const bool index = method == "create_index",
              drop_index = method == "drop_index";
+  const bool bulk = method == "bulk_write";
   if (session->transaction && (index || read_indexes || drop_index))
     fail("index operations are unsupported inside transactions; rollback required");
   if (!find && !read_indexes && !insert && !update && !replace && !erase &&
-      !aggregate && !index && !drop_index)
+      !aggregate && !index && !drop_index && !bulk)
     fail("unsupported operation " + method);
   auto collection_name = text(args.at(1), "collection");
   if (collection_name.size() > 120 || collection_name.rfind("system.", 0) == 0)
@@ -352,7 +354,7 @@ V NativeMongodbDriver::call(const std::string &method,
     BSON_APPEND_INT64(
         opts.get(), "maxTimeMS",
         static_cast<int64_t>(std::max(1.0, bound.timeout * 1000)));
-  bool upsert = false, unique = false;
+  bool upsert = false, unique = false, ordered = true;
   std::string index_name;
   if (raw_options)
     for (const auto &item : raw_options->dict) {
@@ -361,7 +363,11 @@ V NativeMongodbDriver::call(const std::string &method,
       if (k == "timeout" || k == "max_rows" || k == "max_bytes" ||
           k == "encoding")
         continue;
-      if (find && (k == "limit" || k == "skip" || k == "batch_size")) {
+      if (bulk && k == "ordered") {
+        if (v.kind != V::Kind::Bool)
+          fail("ordered must be bool");
+        ordered = v.b;
+      } else if (find && (k == "limit" || k == "skip" || k == "batch_size")) {
         auto n = positive(v, k, 1000000);
         if (std::floor(n) != n)
           fail(k + " must be an integer");
@@ -399,6 +405,15 @@ V NativeMongodbDriver::call(const std::string &method,
   Collection collection(mongoc_client_get_collection(
       session->client, session->database.c_str(), collection_name.c_str()));
   bson_error_t e{};
+  if (bulk) {
+    if (session->transaction && !ordered)
+      fail("bulk_write inside a transaction requires ordered=true; rollback required");
+    auto result = mongodb::execute_bulk(session->client, collection.get(), args.at(2), opts.get(), bound,
+                                       ordered, session->transaction != nullptr, control);
+    if (session->transaction && result.write_errors)
+      session->state = State::Failed;
+    return std::move(result.value);
+  }
   std::unique_ptr<mongoc_read_prefs_t, decltype(&mongoc_read_prefs_destroy)> primary(
       session->transaction ? mongoc_read_prefs_new(MONGOC_READ_PRIMARY) : nullptr,
       &mongoc_read_prefs_destroy);

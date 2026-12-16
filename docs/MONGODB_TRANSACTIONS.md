@@ -1,6 +1,6 @@
 # MongoDB replica-set transactions and independent adapter builds
 
-Implemented in unreleased source with independent adapter 0.2.0. Axon VERSION is unchanged.
+Implemented in unreleased source with independent adapter 0.3.0 (transactions introduced in 0.2.0). Axon VERSION is unchanged.
 The operator provisions the service, users, replica topology, backups, networking and TLS.
 The core never links, downloads or ships the MongoDB SDK, adapter, shell or database server.
 Do not convert an existing standalone service or reuse its data directory just to run tests.
@@ -141,7 +141,7 @@ cmake -S adapters/mongodb -B build-mongodb-adapter -G Ninja \
 && ctest --test-dir build-mongodb-adapter -C Release --output-on-failure \
 && cmake --build build-mongodb-adapter --config Release --target adapter_portable
 
-export AXON_MONGODB_ADAPTER="$(cygpath -m "$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.2.0-windows-x64/bin/axon-db-mongodb.exe")"
+export AXON_MONGODB_ADAPTER="$(cygpath -m "$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.3.0-windows-x64/bin/axon-db-mongodb.exe")"
 export AXON_MONGODB_FIXTURE_ADMIN="$(cygpath -m "$PWD/build-mongodb-adapter/axon_mongodb_fixture_admin.exe")"
 "$AXON_MONGODB_ADAPTER" --version
 ```
@@ -208,7 +208,7 @@ cmake -S adapters/mongodb -B build-mongodb-adapter \
 && ctest --test-dir build-mongodb-adapter -C Release --output-on-failure \
 && cmake --build build-mongodb-adapter --config Release --target adapter_portable
 
-export AXON_MONGODB_ADAPTER="$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.2.0-linux-x86_64/bin/axon-db-mongodb"
+export AXON_MONGODB_ADAPTER="$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.3.0-linux-x86_64/bin/axon-db-mongodb"
 python3 tests/fetch_mongodb_prerequisites.py linux-server --destination fixture-mongodb \
 && cmake -S . -B build-mongodb-transactions \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DAXON_WARNINGS_AS_ERRORS=ON \
@@ -264,7 +264,7 @@ real commit failure validates quarantine and reconciliation. The original docume
 new direct MongoDB-only example, SCRAM/TLS negative cases and certificate regressions remain active.
 Protocol feature fakes are confined to tests; they do not establish transaction behavior.
 
-Bulk writes, change streams, GridFS, custom transaction options, sharded failover and distributed
+Change streams, GridFS, custom transaction options, sharded failover and distributed
 durability tests remain pending. Native platform CI and clean-machine packages must pass on the
 exact commit before a release. This change does not publish a new Axon version or modify website files.
 
@@ -274,3 +274,5 @@ Primary references:
 - https://mongoc.org/libmongoc/current/mongoc_client_session_commit_transaction.html
 - https://mongoc.org/libmongoc/current/mongoc_client_session_abort_transaction.html
 - https://www.mongodb.com/docs/manual/core/transactions-production-consideration/
+
+Collection-level bulk writes are implemented in adapter >=0.3.0 under [MONGODB_BULK.md](MONGODB_BULK.md).

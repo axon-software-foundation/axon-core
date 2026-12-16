@@ -57,7 +57,8 @@ the public name reservation. The core never downloads an adapter or falls back t
 The MongoDB client retains its URI authSource, read/write concerns, replica discovery and
 read-preference semantics. Axon overrides retryReads/retryWrites to false and the three client
 connect/selection/socket budgets with the explicit configuration above. Unacknowledged writes
-(w=0) are rejected. No runtime or SDK automatic replay is promised or enabled by this adapter.
+(w=0) are rejected. No application-statement replay is enabled. Explicit transaction commit/abort control commands
+retain the SDK's specified retry behavior, documented separately in MONGODB_TRANSACTIONS.md.
 
 Use TLS in the URI for remote deployments. When selected, certificate and hostname verification
 are required; tlsInsecure/tlsAllowInvalidCertificates/tlsAllowInvalidHostnames are rejected.
@@ -76,7 +77,9 @@ No imports or new syntax are required. All calls below use the existing db-> nam
 | `db->validate(config)` | Pure schema check |
 | `db->connect(config)` | Registered runtime-local handle |
 | `db->connection(name)` / `is_open(handle)` / `close(handle)` | Existing shared lifecycle; is_open is local state, not a ping |
-| `db->capabilities(handle)` | documents, aggregation, indexes, canonical_ejson and query_limits are true |
+| `db->capabilities(handle)` | Document features plus compatible-adapter bulk_write; transactions also requires eligible deployment metadata |
+| `db->begin/commit/rollback(handle)` | Explicit replica-set transactions; [transaction contract](MONGODB_TRANSACTIONS.md) |
+| `db->bulk_write(handle,collection,operations,options={})` | Six write models, aggregate counts and indexed errors; [bulk contract/builds](MONGODB_BULK.md) |
 | `db->find(handle,collection,filter={},options={})` | Bounded list of document dictionaries |
 | `db->find_one(handle,collection,filter={},options={})` | One dictionary or null on no match |
 | `db->insert_one(handle,collection,document,options={})` | acknowledged=true, inserted_id |
@@ -91,12 +94,12 @@ No imports or new syntax are required. All calls below use the existing db-> nam
 Index keys and sort use ordered lists of [field,1/-1] pairs, not unordered dictionaries.
 Text/hashed index descriptions may have string key types; creating these indexes is outside
 this milestone. Collection names are nonempty NUL-free strings <=120 bytes; system.* is rejected.
-No SQL translation. `query`, `execute`, `script`, begin/commit/rollback and SQL blocks are not
+No SQL translation. `query`, `execute`, `script` and SQL blocks are not
 MongoDB operations. Unsupported operations fail before dispatch instead of killing the worker.
 Existing SQL APIs keep their errors and behavior. Shared lifecycle/registry errors retain
 SqlError; document argument/operation failures use catchable DataError.
 
-transactions, bulk_write, change_streams, cancellation, sql, bound_parameters, parquet and
+change_streams, cancellation, sql, bound_parameters, parquet and
 savepoints are false. These flags describe supported facade operations, not every engine feature:
 SQL backends can still manage indexes through SQL while their document indexes flag is false.
 Index management is an explicit side effect. Server-side code operators
@@ -111,13 +114,14 @@ irrelevant options fail. Timeout defaults to 30 seconds (>0, <=3600), max_rows t
 Read operations enforce max_rows and max_bytes on the complete materialized result. max_bytes
 counts the serialized typed-wire values and list framing, not total SDK/server/process allocations.
 A safety-limit breach is an error, never a silently truncated successful result.
-Write envelopes are small; row/result byte controls do not roll back writes or limit server work.
+Individual write envelopes are small; budgets do not roll back writes or limit all server work.
+Bulk writes additionally preflight model-count/metadata budgets; see MONGODB_BULK.md.
 
 Find additionally accepts a positive integer limit, skip or batch_size (<=1000000), ordered sort
 and dictionary projection. find_one fixes limit=1 and rejects a user limit. An intentional find
 limit is different from an exceeded max_rows safety cap. Update/replace accept bool upsert;
 upsert=true requires canonical_ejson so generated ID types cannot be lost. Index creation accepts
-explicit name and optional bool unique. Update pipelines and bulk writes are not implemented.
+explicit name and optional bool unique. Update pipelines remain unsupported; collection-level bulk writes use MONGODB_BULK.md.
 
 Request documents are limited to 8 MiB and 20 recursive value levels; canonical JSON text is
 also bounded to 8 MiB before parsing. BSON values outside supported conversion fail explicitly.
@@ -235,7 +239,8 @@ Docker deployment and every future capability need their own acceptance before s
 - https://www.mongodb.com/docs/languages/c/c-driver/current/get-started/
 - https://www.mongodb.com/docs/manual/core/transactions-production-consideration/
 
-Next: replica-set transactions/ownership/recovery and bulk writes, then change-stream/service
+Replica-set transactions and collection-level bulk writes are implemented in adapters >=0.2.0/0.3.0.
+Next: change-stream/service
 integration under their own contracts. No automatic RAG, embeddings, training, vector search,
 GridFS, daemon, additional database engine or remote model provider is implied by this connector.
 
@@ -247,3 +252,5 @@ OpenSSL >=4.1 uses the verification-context API and checked ASN.1 length accesso
 OpenSSL branches remain unchanged. Warnings remain errors and TLS identity/chain checks remain
 active. Existing failed builds can apply tests/patch_mongodb_client.py and resume.
 Both DNS and IP certificate identities are exercised by owned real-service fixtures.
+
+[Bulk write semantics, JSON examples and complete builds](MONGODB_BULK.md) cover the 0.3.0 adapter.
