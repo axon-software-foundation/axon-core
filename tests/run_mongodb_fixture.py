@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--tls", action="store_true")
     parser.add_argument("--tls-ip", action="store_true", help="Use an IP SAN instead of a DNS SAN")
     parser.add_argument("--replica-set", action="store_true", help="Owned single-node replica set for transactions")
+    parser.add_argument("--bulk-only", action="store_true", help="Owned fixture for the bulk milestone")
     args = parser.parse_args()
     if args.tls_ip and not args.tls:
         parser.error("--tls-ip requires --tls")
@@ -143,17 +144,24 @@ def main():
                 profile = root / "fixture.json"
                 profile.write_text(json.dumps({"connection": base, "negative_configs": negative,
                                                 "readonly_config": dict(base, connection_string_env="AXON_MONGODB_READ_URI")}), encoding="utf-8")
-                subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_acceptance.py")),
-                                "--axon", axon, "--adapter", adapter, "--config", str(profile)],
-                               env=env, check=True, timeout=130)
-                if args.replica_set:
-                    subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
-                                    "--axon", axon, "--adapter", adapter, "--config", str(profile),
-                                    "--admin-helper", helper], env=env, check=True, timeout=140)
+                if args.bulk_only:
+                    command = [sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
+                               "--axon", axon, "--adapter", adapter, "--config", str(profile), "--bulk-only"]
+                    if args.replica_set:
+                        command += ["--admin-helper", helper]
+                    subprocess.run(command, env=env, check=True, timeout=140)
                 else:
-                    subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
-                                    "--axon", axon, "--adapter", adapter, "--config", str(profile),
-                                    "--standalone"], env=env, check=True, timeout=130)
+                    subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_acceptance.py")),
+                                    "--axon", axon, "--adapter", adapter, "--config", str(profile)],
+                                   env=env, check=True, timeout=130)
+                    if args.replica_set:
+                        subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
+                                        "--axon", axon, "--adapter", adapter, "--config", str(profile),
+                                        "--admin-helper", helper], env=env, check=True, timeout=140)
+                    else:
+                        subprocess.run([sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
+                                        "--axon", axon, "--adapter", adapter, "--config", str(profile),
+                                        "--standalone"], env=env, check=True, timeout=130)
                 print("PASS owned MongoDB fixture: real SCRAM service" + (", verified TLS and negative identities" if args.tls else ""))
             except Exception:
                 diagnostic = (root / "mongod.log").read_text(errors="replace")[-16000:]

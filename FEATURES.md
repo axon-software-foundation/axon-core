@@ -28,7 +28,7 @@ correctness. **Published** requires actual downloadable artifacts. Historical ph
 | Linux native/Docker | CI validated on configured runner/image | No general distro/architecture compatibility guarantee or published image implied |
 | macOS | Experimental native CI job passed | Non-blocking workflow job; no macOS archive, signing or universal-binary support |
 | Flow database registry | Contextual schema validation and focused tests | Explicit alias configurations, no implicit connections; database remains an ordinary identifier elsewhere; docs/INTEROP.md |
-| Database facade / SQL | Embedded SQLite; optional external DuckDB/PostgreSQL adapters in unreleased source | Common db-> API, compatible sql-> aliases, bound values and transactions. DuckDB is installed separately; see docs/DATABASES.md. MongoDB document CRUD/aggregation/indexes and replica-set transactions use a separate unreleased client adapter; see docs/MONGODB.md |
+| Database facade / SQL | Embedded SQLite; optional external DuckDB/PostgreSQL adapters in unreleased source | Common db-> API, compatible sql-> aliases, bound values and transactions. DuckDB is installed separately; see docs/DATABASES.md. MongoDB document CRUD/aggregation/indexes, bulk writes and replica-set transactions use a separate unreleased client adapter; see docs/MONGODB.md |
 | Whisper | Stub | Empty placeholder response; not transcription support |
 | Public HTTP/HTTPS | GET/POST/JSON implementation; alpha.2 CI passed | Verified TLS, local HTTP/TLS fixtures, limits, deadlines and parallel request overlap; `docs/HTTP_STATUS.md` |
 | MCP/gRPC/WebSockets/mesh | Pending public implementation/integration | Parser fields/interfaces are not operational transports |

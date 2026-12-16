@@ -155,4 +155,5 @@ indexes through `db->`, including explicit canonical BSON type preservation. The
 adapter and client runtime are external prerequisites; they are not installed or embedded
 by Axon. See [MONGODB.md](docs/MONGODB.md) for exact scope and acceptance and
 [MONGODB_TRANSACTIONS.md](docs/MONGODB_TRANSACTIONS.md) for replica-set requirements and full builds.
-Bulk writes and change streams remain separate work; published beta.1 assets are unchanged.
+Collection-level bulk writes are implemented in adapter >=0.3.0; see [MONGODB_BULK.md](docs/MONGODB_BULK.md).
+Change streams remain separate work; published beta.1 assets are unchanged.

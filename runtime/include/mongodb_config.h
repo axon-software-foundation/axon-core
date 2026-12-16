@@ -1,10 +1,12 @@
 #pragma once
 #include "interfaces.hpp"
 #include <cmath>
+#include <cstddef>
 #include <regex>
 #include <stdexcept>
 namespace axon::mongodb {
 using V = AxonValue;
+inline constexpr std::size_t max_bulk_operations = 1000;
 [[noreturn]] inline void fail(const std::string &message) {
   throw std::runtime_error("DataError: mongodb: " + message);
 }

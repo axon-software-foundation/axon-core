@@ -33,7 +33,7 @@ Value MongodbDriver::call(const std::string &name,
   static const std::set<std::string> methods = {
       "connect",      "close",        "is_open",     "find",       "find_one",
       "insert_one",   "update_one",   "replace_one", "delete_one", "aggregate",
-      "create_index", "list_indexes", "drop_index", "begin", "commit", "rollback", "transaction_supported"};
+      "create_index", "list_indexes", "drop_index", "begin", "commit", "rollback", "transaction_supported", "bulk_write", "bulk_supported"};
   if (!methods.count(name))
     fail("unsupported operation " + name);
   try {
@@ -123,6 +123,14 @@ Value MongodbDriver::call(const std::string &name,
              "explicitly");
       }
       const bool transaction = name == "begin" || name == "commit" || name == "rollback";
+      if (name == "bulk_supported")
+        return Value::from(entry.process->supports("mongodb.bulk_write.v1"));
+      if (name == "bulk_write" && !entry.process->supports("mongodb.bulk_write.v1"))
+        fail("bulk_write requires axon-db-mongodb >=0.3.0; upgrade the external adapter");
+      if (name == "bulk_write" &&
+          (args.at(2).kind != Value::Kind::List || args[2].list.empty() ||
+           args[2].list.size() > mongodb::max_bulk_operations))
+        fail("bulk_write requires 1..1000 operation descriptors before transport");
       if (name == "transaction_supported" && !entry.process->supports("mongodb.transactions.v1"))
         return Value::from(false);
       if (transaction && !entry.process->supports("mongodb.transactions.v1"))

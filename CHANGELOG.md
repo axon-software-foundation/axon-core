@@ -4,6 +4,15 @@
 
 ### Added
 
+- Independent MongoDB adapter 0.3.0 and db->bulk_write with six write models, ordered/unordered
+  execution, safe indexed partial results, exact BSON IDs and conservative pre-dispatch budgets.
+- Explicit session/owner integration for transactional bulk, legacy-adapter feature guards and
+  MongoDB-only JSON examples, including real insert/update transport failures without write replay.
+- Original command-response count observation avoids classic SDK counter narrowing and prevents
+  later network failures from being masked by an earlier indexed write error.
+
+### Added
+
 - External MongoDB adapter 0.2.0: explicit session-bound begin/commit/rollback on replica sets,
   snapshot/majority transactions, branch ownership and unfinished-owner cleanup. Commit failures
   quarantine the connection for explicit reconciliation; application statements are never replayed.

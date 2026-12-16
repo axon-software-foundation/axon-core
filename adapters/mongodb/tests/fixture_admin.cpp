@@ -8,11 +8,14 @@
 int main(int argc, char **argv) {
   const bool replica = argc == 4 && std::string(argv[1]) == "--init-replica";
   const bool fail_commit = argc == 3 && std::string(argv[1]) == "--fail-commit";
-  if (!replica && !fail_commit && argc != 5)
+  const bool fail_bulk_insert = argc == 3 && std::string(argv[1]) == "--fail-bulk-insert";
+  const bool fail_bulk_update = argc == 3 && std::string(argv[1]) == "--fail-bulk-update";
+  const bool fail_command = fail_commit || fail_bulk_insert || fail_bulk_update;
+  if (!replica && !fail_command && argc != 5)
     return 2;
-  const char *uri = std::getenv(argv[replica || fail_commit ? 2 : 1]);
-  const char *password = replica || fail_commit ? nullptr : std::getenv(argv[3]);
-  if (!uri || (!replica && !fail_commit && !password))
+  const char *uri = std::getenv(argv[replica || fail_command ? 2 : 1]);
+  const char *password = replica || fail_command ? nullptr : std::getenv(argv[3]);
+  if (!uri || (!replica && !fail_command && !password))
     return 2;
   mongoc_init();
   auto client = mongoc_client_new(uri);
@@ -36,14 +39,14 @@ int main(int argc, char **argv) {
     bson_destroy(&member);
     bson_destroy(&members);
     bson_destroy(&config);
-  } else if (fail_commit) {
+  } else if (fail_command) {
     bson_t mode, data, commands;
     BSON_APPEND_UTF8(&command, "configureFailPoint", "failCommand");
     bson_init(&mode);
     bson_init(&data);
     bson_init(&commands);
-    BSON_APPEND_INT32(&mode, "times", 2);
-    BSON_APPEND_UTF8(&commands, "0", "commitTransaction");
+    BSON_APPEND_INT32(&mode, "times", fail_commit ? 2 : 1);
+    BSON_APPEND_UTF8(&commands, "0", fail_commit ? "commitTransaction" : fail_bulk_insert ? "insert" : "update");
     BSON_APPEND_ARRAY(&data, "failCommands", &commands);
     BSON_APPEND_BOOL(&data, "closeConnection", true);
     BSON_APPEND_DOCUMENT(&command, "mode", &mode);

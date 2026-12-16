@@ -127,6 +127,7 @@ public:
     ready.dict["adapter_version"] = str(AXON_MONGO_ADAPTER_VERSION);
     auto features = list();
     features.list.push_back(str("mongodb.transactions.v1"));
+    features.list.push_back(str("mongodb.bulk_write.v1"));
     ready.dict["features"] = std::move(features);
     write(root / "ready.json", ready);
     while (parent_alive() && fs::exists(root) && !failed.load()) {
@@ -216,7 +217,7 @@ public:
             "connect",    "close",        "is_open",      "find",
             "find_one",   "insert_one",   "update_one",   "replace_one",
             "delete_one", "aggregate",    "create_index", "list_indexes",
-            "drop_index", "release_owner", "begin", "commit", "rollback", "transaction_supported"};
+            "drop_index", "release_owner", "begin", "commit", "rollback", "transaction_supported", "bulk_write"};
         if (!methods.count(task.method))
           fail("unknown database operation");
         {

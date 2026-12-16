@@ -1,6 +1,6 @@
 # Axon MongoDB adapter
 
-Independent executable, version 0.2.0, for the axon.db/1 protocol. It uses separately installed
+Independent executable, version 0.3.0, for the axon.db/1 protocol. It uses separately installed
 OpenSSL-backed MongoDB C driver >=2.5,<3 (libmongoc/libbson). Schannel is rejected to avoid
 CA-file settings modifying operating-system trust. Windows uses a separately built SDK with
 distinct library basenames; the complete instructions are in the linked contract. The base Axon project does not find, compile, link or
@@ -13,8 +13,8 @@ The client SDK and its runtime dependencies are external build/runtime prerequis
 
 This component supports explicit multi-document transactions on replica sets. It never replays
 application statements; libmongoc can retry a transaction commit/abort command once as specified.
-Bulk writes,
-change streams, GridFS and server-side code execution remain unsupported. A transaction belongs to its opening branch; failed operations require rollback and uncertain
+Collection-level bulk writes support six models with indexed partial results and checked budgets.
+Change streams, GridFS and server-side code execution remain unsupported. A transaction belongs to its opening branch; failed operations require rollback and uncertain
 commit outcomes require close/reconciliation. A client session serializes calls;
 independent connections can overlap. Cancellation is cooperative between native client calls;
 a blocked call may cause Axon to terminate the worker after its existing cancellation grace,
@@ -33,3 +33,5 @@ server binaries into the adapter or the core archive. Linux requires the matchin
 shared libraries at runtime. See docs/MONGODB.md for the complete platform-specific instructions.
 
 See [complete SDK/adapter/core builds and transaction acceptance](../../docs/MONGODB_TRANSACTIONS.md).
+
+See [bulk results, recovery and complete builds](../../docs/MONGODB_BULK.md).

@@ -141,3 +141,10 @@ users and verified TLS. The test-only helper initiates that owned replica and ar
 network failure for commit uncertainty. This is never run on the operator's existing service.
 Core tests also exercise legacy handshake compatibility and reject unsupported transaction
 requests locally without killing an older adapter. See MONGODB_TRANSACTIONS.md for full builds.
+
+Adapter 0.3.0 candidates are extracted from versioned component archives before integration.
+CTest also registers mongodb.bulk (standalone) and mongodb.bulk_transactions (replica set with
+real insert/update transport failpoints). Both run English Axon examples with temporary JSON
+profiles; the existing Python coordinator only prepares resources and invokes the actual runtime.
+No additional Python implementation of database operations is introduced. Bulk/classic SDK command
+observation distinguishes confirmed indexed write errors from later unknown transport outcomes.

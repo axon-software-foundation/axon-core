@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import uuid
 
 
 def main():
@@ -14,6 +15,7 @@ def main():
     parser.add_argument("--config", required=True)
     parser.add_argument("--admin-helper", help="Owned replica fixture only: arm a commit failpoint")
     parser.add_argument("--standalone", action="store_true")
+    parser.add_argument("--bulk-only", action="store_true", help="Run only the document bulk milestone")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     profile = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -34,18 +36,28 @@ def main():
                 print(result.stderr, end="")
                 raise SystemExit("MongoDB example acceptance failed: " + example)
 
-        if args.standalone:
-            run("mongodb_standalone_transactions.axon", "PASS MongoDB standalone rejects transactions")
-        else:
-            run("mongodb_transactions.axon", "PASS MongoDB transaction acceptance")
+        if args.bulk_only:
+            run("mongodb_bulk.axon", "PASS MongoDB bulk acceptance")
             if args.admin_helper:
-                if "AXON_MONGODB_TEST_URI" not in env:
-                    raise SystemExit("Commit failpoints require the owned fixture's test URI")
-                subprocess.run([str(Path(args.admin_helper).resolve()), "--fail-commit", "AXON_MONGODB_TEST_URI"],
-                               env=env, check=True, capture_output=True, timeout=15)
-                run("mongodb_commit_uncertain.axon", "PASS MongoDB unknown commit outcome")
-        run("mongodb_json.axon", "PASS MongoDB manual acceptance")
-    print("PASS MongoDB transaction harness with explicit external resources")
+                for mode, command in [("insert", "--fail-bulk-insert"), ("mixed", "--fail-bulk-update")]:
+                    (Path(folder) / "mongodb-bulk-fixture.json").write_text(
+                        json.dumps({"collection": "axon_bulk_failure_" + uuid.uuid4().hex, "mode": mode}), encoding="utf-8")
+                    subprocess.run([str(Path(args.admin_helper).resolve()), command, "AXON_MONGODB_TEST_URI"],
+                                   env=env, check=True, capture_output=True, timeout=15)
+                    run("mongodb_bulk_uncertain.axon", "PASS MongoDB bulk unknown outcome")
+        else:
+            if args.standalone:
+                run("mongodb_standalone_transactions.axon", "PASS MongoDB standalone rejects transactions")
+            else:
+                run("mongodb_transactions.axon", "PASS MongoDB transaction acceptance")
+                if args.admin_helper:
+                    if "AXON_MONGODB_TEST_URI" not in env:
+                        raise SystemExit("Commit failpoints require the owned fixture's test URI")
+                    subprocess.run([str(Path(args.admin_helper).resolve()), "--fail-commit", "AXON_MONGODB_TEST_URI"],
+                                   env=env, check=True, capture_output=True, timeout=15)
+                    run("mongodb_commit_uncertain.axon", "PASS MongoDB unknown commit outcome")
+            run("mongodb_json.axon", "PASS MongoDB manual acceptance")
+    print("PASS MongoDB " + ("bulk" if args.bulk_only else "transaction") + " harness with explicit external resources")
 
 
 if __name__ == "__main__":
