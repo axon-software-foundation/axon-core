@@ -92,3 +92,6 @@ __pycache__/
 /mongodb-config.json
 /fixture-mongodb/
 /mongodb-prerequisites/
+
+# Private cross-engine acceptance profile
+/data-layer-config.json

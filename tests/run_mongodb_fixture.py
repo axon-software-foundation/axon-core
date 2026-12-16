@@ -65,7 +65,10 @@ def main():
     parser.add_argument("--tls-ip", action="store_true", help="Use an IP SAN instead of a DNS SAN")
     parser.add_argument("--replica-set", action="store_true", help="Owned single-node replica set for transactions")
     parser.add_argument("--bulk-only", action="store_true", help="Owned fixture for the bulk milestone")
+    parser.add_argument("--command", nargs=argparse.REMAINDER, help="Owned fixture command; {config} selects its JSON profile")
     args = parser.parse_args()
+    if args.command == [] or (args.command and args.bulk_only):
+        parser.error("--command needs a command and cannot be combined with --bulk-only")
     if args.tls_ip and not args.tls:
         parser.error("--tls-ip requires --tls")
     good_host = "127.0.0.1" if args.tls_ip else "localhost"
@@ -144,7 +147,10 @@ def main():
                 profile = root / "fixture.json"
                 profile.write_text(json.dumps({"connection": base, "negative_configs": negative,
                                                 "readonly_config": dict(base, connection_string_env="AXON_MONGODB_READ_URI")}), encoding="utf-8")
-                if args.bulk_only:
+                if args.command:
+                    command = [item.replace("{config}", str(profile)) for item in args.command]
+                    subprocess.run(command, env=env, check=True, timeout=240)
+                elif args.bulk_only:
                     command = [sys.executable, str(Path(__file__).with_name("run_mongodb_transactions.py")),
                                "--axon", axon, "--adapter", adapter, "--config", str(profile), "--bulk-only"]
                     if args.replica_set:

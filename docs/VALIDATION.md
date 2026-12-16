@@ -446,3 +446,15 @@ ordered prefix versus skipped suffix, unordered/no-match behavior, partial many-
 independent sessions. The original CRUD/transaction/interop/SQL tests remain active. Models that
 fail outside a transaction may themselves have changed some documents; reported counters are
 not a full reconciliation. See [MONGODB_BULK.md](MONGODB_BULK.md) for exact semantics and builds.
+
+## Four-engine composition
+
+The opt-in `data.layer` CTest uses real native SQLite and independently installed DuckDB,
+PostgreSQL and MongoDB adapters. It composes owned PostgreSQL/MongoDB authenticated TLS fixtures
+and runs `examples/validation/data_layer.axon` twice from a private unrelated working directory.
+The harness verifies exact context contents in addition to the nine Axon acceptance groups.
+All six external resource paths must be configured; absent registration must be detected with
+`ctest --test-dir build-data-layer -C Release -R '^data\.layer$' --verbose --no-tests=error`.
+See [DATA_LAYER_ACCEPTANCE.md](DATA_LAYER_ACCEPTANCE.md) for full from-empty build, package and
+extracted-core commands. Existing per-engine suites remain necessary. A successful Linux run
+is not native Windows/macOS acceptance or a general performance/token-saving benchmark.

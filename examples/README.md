@@ -154,3 +154,12 @@ Copy the existing config/mongodb.local.example.json only if you have not customi
 local profile; set the external SDK runtime path, adapter path and URI for a disposable database.
 Use mongodb.bulk and mongodb.bulk_transactions CTest names with --no-tests=error to confirm
 both real acceptance cases were registered. Existing MongoDB examples remain available.
+
+## Four-engine integration
+
+`validation/data_layer.axon` uses SQLite, external DuckDB, PostgreSQL and MongoDB with
+`data-layer-config.json` in cwd. It prepares a deterministic context with no model call, exercises
+partial failure/recovery and closes resources. Copy `config/data-layer.local.example.json` only if
+a customized local root profile does not already exist. Configure real endpoints, TLS and secrets
+outside git. For complete adapter construction and owned disposable-service acceptance, see
+[DATA_LAYER_ACCEPTANCE.md](../docs/DATA_LAYER_ACCEPTANCE.md). No SQL is sent to MongoDB.

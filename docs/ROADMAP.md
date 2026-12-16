@@ -1,9 +1,40 @@
 # Axon Core and Web roadmap
 
-Current development version: **0.4.0-beta.1** (release preparation). Published alpha.2 baseline:
-public main b4a32bb40b189e422a1aa2a7e02f98187e80bc7e. Implementation, validation and publication
-are separate states. The [capability inventory](../FEATURES.md) records evidence; historical RFC
-phases do not establish status. The fixed beta scope is in [BETA_SCOPE.md](BETA_SCOPE.md).
+Current source version: **0.4.0-beta.1**. The published beta and the additional capabilities
+merged into main are different scopes. Implementation, validation and publication remain separate
+states. [FEATURES.md](../FEATURES.md) records evidence; historical RFC phases do not establish
+availability. [BETA_SCOPE.md](BETA_SCOPE.md) describes the published beta contract.
+
+## Next acceptance block
+
+The shared data API now has native SQLite and separate DuckDB, PostgreSQL and MongoDB adapters.
+MongoDB replica-set transactions and collection bulk writes are implemented. Close the current
+integration milestone with [four-engine acceptance](DATA_LAYER_ACCEPTANCE.md), per-adapter/platform
+regressions and extracted-package checks. This is a tested current surface, not completion of every
+future database capability. No distributed transaction, change streams or automatic RAG is implied.
+Prepare the next beta only after selecting a commit, scope and exact candidate evidence. Additional
+model providers (OpenAI, Anthropic and Gemini) follow as a separate implementation block.
+
+## Agreed technical objectives
+
+These objectives are not a numbered implementation schedule. Every delivery must preserve existing
+contracts and include relevant Axon examples, regression tests, documentation and platform evidence.
+
+| Objective | Current boundary and remaining work |
+| --- | --- |
+| Context, embeddings and RAG | Memory/semantic components exist; complete ingestion, chunking, embedding-provider lifecycle, retrieval, persistent indexes and explicit context budgets. Measure retrieval quality and token use; automatic RAG is not established by a memory interface. |
+| Scraping | HTTP/REST is available. HTML extraction, normalization, bounded crawling, URL policy and useful content selection remain to implement and validate. |
+| Protocols and integration | HTTP/REST and external data adapters are implemented. MCP, gRPC, sockets and WebSockets need contracts, lifecycle, authentication, cancellation and real transport tests. |
+| Service/daemon mode | Proposal only: continuous listeners, events, periodic execution, backpressure, bounded queues, shutdown and recovery. Syntax is not frozen. A daemon is not just an infinite loop or cron wrapper. |
+| Advanced orchestration | Native parallel workers exist. Extend explicit pools, concurrency limits, resource budgets, agent teams, multi-flow ownership and scheduling policies. |
+| Consensus | Proposal: evidence-based agent deliberation, criteria, measurable evaluations, disagreement, stopping rules, decision records and traceability. Keep this distinct from distributed infrastructure consensus protocols. |
+| Observability | Existing diagnostics are a base. Specify consistent configurable logs, metrics, tracing, resource/token accounting and a profiler before promising complete telemetry. |
+| Algorithms and language | Continue validating control flow, functions, collections, modules and local data algorithms. Prioritize operations that prepare/filter evidence before model calls; retain compatibility and document costs and limits. |
+| Retraining/fine-tuning | Define external training backends, datasets, job lifecycle, artifacts, evaluation and model promotion. Supplying context is not retraining; model training remains outside the core. |
+| Ecosystem and distribution | Additional model providers/adapters, macOS deliverables, example applications and fair reproducible benchmarks. Native runtime implementation alone does not prove lower cost, latency or token usage. |
+
+Detailed contracts and unresolved work follow. These sections preserve technical scope; their numbers
+do not assign delivery dates or mark future features implemented.
 
 ## 1. Stabilize the execution contract
 
@@ -16,11 +47,11 @@ for scope and external blocking-call limits. Language-level parallel blocks and 
 use native workers with isolated environments and synchronized services; see [PARALLEL.md](PARALLEL.md).
 Pending: complete graph policy semantics and consistent native-module arity/type errors.
 
-## 2. Publish beta.1
+## 2. Published beta and next release gates
 
-Alpha.2 is published. Beta.1 freezes its documented supported surface and adds integrated
+Alpha.1, alpha.2 and beta.1 are published. The beta.1 scope includes integrated
 HTTP/parallel/SQLite/Python/shell acceptance, including extracted-package execution and release
-metadata checks. Required platform CI and manual candidate gates must pass before publication.
+metadata checks. New candidates need their own required platform CI and manual acceptance before publication.
 See RELEASING.md, GITHUB_LAUNCH.md, BETA_SCOPE.md and RELEASE_NOTES.md. Further beta versions
 prioritize defects and feedback; STABLE_RELEASE.md defines RC/stable acceptance.
 

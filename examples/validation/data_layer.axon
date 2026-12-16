@@ -1,0 +1,155 @@
+# Four real backends, explicit configuration and local context preparation.
+# Run from a disposable working directory containing data-layer-config.json.
+flow DataAcceptance {debug=false timeout=90}
+func require_data(ok,message) {if ok!=true {raise message}}
+func read_catalog(connection) {return db->query(connection,"SELECT id,subject FROM catalog ORDER BY id")}
+func read_facts(connection) {return db->query(connection,"SELECT id,amount FROM axon_data_facts ORDER BY event")}
+func read_policies(connection,collection) {return db->find(connection,collection,{"kind":"policy"},{"sort":[["id",1]],"max_rows":10})}
+func release_data(sqlite,analytics,postgres,documents,collection) {
+    errors=[]
+    if documents!=null {
+        if collection!="" {
+            try {db->bulk_write(documents,collection,[{"delete_many":{"filter":{}}}])}
+            catch err {errors.append("MongoDB record cleanup failed")}
+        }
+        try {db->close(documents)} catch err {errors.append("MongoDB close failed")}
+    }
+    for connection in [postgres,analytics,sqlite] {
+        if connection!=null {try {db->close(connection)} catch err {errors.append("SQL close failed")}}
+    }
+    return errors
+}
+main {
+    config=file->read("data-layer-config.json")
+    require_data(typeof(config)=="dict","Expected data-layer configuration object")
+    for key in ["sqlite","duckdb","postgresql","mongodb"] {
+        require_data(dict->has(config,key) and typeof(config[key])=="dict","Missing connection configuration: "+key)
+        require_data(config[key]["driver"]==key,"Unexpected driver: "+key)
+        require_data(db->validate(config[key]),"Invalid connection configuration: "+key)
+    }
+    sqlite=null analytics=null postgres=null documents=null collection=""
+    try {
+        sqlite=db->connect(config["sqlite"])
+        analytics=db->connect(config["duckdb"])
+        postgres=db->connect(config["postgresql"])
+        documents=db->connect(config["mongodb"])
+        require_data(db->capabilities(sqlite)["execution"]=="embedded","SQLite execution boundary")
+        for connection in [analytics,postgres,documents] {
+            require_data(db->capabilities(connection)["execution"]=="external_process","External execution boundary")
+        }
+        require_data(db->capabilities(documents)["bulk_write"],"MongoDB adapter >=0.3.0 is required")
+        require_data(db->capabilities(postgres)["documents"]==false,"SQL capabilities must stay distinct")
+        print("PASS DATA 01: four real connections and explicit capabilities")
+
+        db->execute(sqlite,"CREATE TEMP TABLE catalog(id TEXT PRIMARY KEY,subject TEXT)")
+        for item in [["a","math"],["b","math"],["c","science"],["d","math"]] {
+            db->execute(sqlite,"INSERT INTO catalog VALUES(?,?)",item)
+        }
+        db->execute(postgres,"CREATE TEMP TABLE axon_data_facts(event INTEGER PRIMARY KEY,id TEXT,amount INTEGER)")
+        db->execute(postgres,"CREATE TEMP TABLE axon_data_audit(value INTEGER)")
+        for event in [[1,"a",10],[2,"a",10],[3,"b",12],[4,"b",10],[5,"c",999],[6,"d",20]] {
+            db->execute(postgres,"INSERT INTO axon_data_facts VALUES($1,$2,$3)",event)
+        }
+        db->execute(analytics,"CREATE TEMP TABLE context_records(id VARCHAR,amount INTEGER)")
+        seed=db->insert_one(documents,"axon_data_acceptance_runs",{"purpose":"four-engine acceptance"},{"encoding":"canonical_ejson"})
+        collection="axon_data_"+seed["inserted_id"]["$oid"]
+        db->delete_one(documents,"axon_data_acceptance_runs",{"_id":seed["inserted_id"]},{"encoding":"canonical_ejson"})
+        models=[]
+        for id in ["a","b","c","d"] {
+            models.append({"insert_one":{"document":{"_id":id,"id":id,"kind":"policy","policy":{"enabled":true,"subjects":["math"]}}}})
+        }
+        receipt=db->bulk_write(documents,collection,models)
+        require_data(receipt["ok"] and receipt["inserted_count"]==4,"Policy fixture insert")
+        print("PASS DATA 02: session-local SQL data and uniquely named MongoDB records")
+
+        parallel {
+            catalog=read_catalog(sqlite)
+            facts=read_facts(postgres)
+            policies=read_policies(documents,collection)
+        }
+        require_data(catalog.size()==4 and facts.size()==6 and policies.size()==4,"Parallel source results")
+        subjects={} permissions={}
+        for row in catalog {subjects[row["id"]]=row["subject"]}
+        for row in policies {permissions[row["id"]]=row["policy"]}
+        selected=0
+        for row in facts {
+            id=row["id"]
+            require_data(dict->has(subjects,id) and dict->has(permissions,id),"Unresolved source identifier")
+            if subjects[id]=="math" and permissions[id]["enabled"] {
+                db->execute(analytics,"INSERT INTO context_records VALUES(?,?)",[id,row["amount"]])
+                selected=selected+1
+            }
+        }
+        require_data(selected==5,"Local filter must exclude unrelated source data")
+        print("PASS DATA 03: independent parallel reads and local dictionary joins")
+
+        rows=db->query(analytics,"SELECT id,CAST(sum(amount) AS INTEGER) AS total FROM context_records GROUP BY id ORDER BY total DESC,id")
+        summary=db->query(analytics,"SELECT CAST(sum(amount) AS INTEGER) AS total,CAST(count(DISTINCT id) AS INTEGER) AS services FROM context_records")[0]
+        context={"subject":"math","services":summary["services"],"total":summary["total"],"evidence":rows}
+        require_data(context["services"]==3 and context["total"]==62,"Aggregated context")
+        require_data(rows[0]["id"]=="b" and rows[0]["total"]==22 and rows[1]["id"]=="a" and rows[2]["id"]=="d","Deterministic ranking")
+        encoded=json->stringify(context)
+        require_data(json->stringify(json->parse(encoded))==encoded,"Explicit context JSON round-trip")
+        print("DATA_CONTEXT=",encoded)
+        print("PASS DATA 04: DuckDB aggregation and bounded application context without an LLM")
+
+        # Exact integers outside the native-number safe range remain explicit strings/EJSON.
+        pg_exact=db->query(postgres,"SELECT 9223372036854775807::bigint AS value")[0]["value"]
+        duck_exact=db->query(analytics,"SELECT 9223372036854775807::BIGINT AS value")[0]["value"]
+        require_data(pg_exact=="9223372036854775807" and duck_exact==pg_exact,"Exact integer contract")
+        db->insert_one(documents,collection,{"_id":"exact","kind":"exact","value":{"$numberLong":pg_exact}},{"encoding":"canonical_ejson"})
+        exact=db->find_one(documents,collection,{"_id":"exact"},{"encoding":"canonical_ejson"})
+        require_data(exact["value"]["$numberLong"]==pg_exact,"Exact BSON round-trip")
+        payload="x'); DROP TABLE catalog; --"
+        require_data(db->query(sqlite,"SELECT ? AS value",[payload])[0]["value"]==payload,"SQLite bound text")
+        require_data(db->query(postgres,"SELECT $1::text AS value",[payload])[0]["value"]==payload,"PostgreSQL bound text")
+        require_data(db->query(analytics,"SELECT ? AS value",[payload])[0]["value"]==payload,"DuckDB bound text")
+        print("PASS DATA 05: explicit exact-number conversion and SQL parameter isolation")
+
+        # This is explicit application compensation, NOT a distributed transaction.
+        db->begin(postgres)
+        db->execute(postgres,"INSERT INTO axon_data_audit VALUES(999)")
+        receipt=db->bulk_write(documents,collection,[
+            {"insert_one":{"document":{"_id":"partial","kind":"reconcile"}}},
+            {"insert_one":{"document":{"_id":"a","kind":"duplicate"}}},
+            {"insert_one":{"document":{"_id":"skipped"}}}
+        ])
+        require_data(receipt["ok"]==false and receipt["inserted_count"]==1 and receipt["write_errors"][0]["index"]==1,"Known partial write")
+        db->rollback(postgres)
+        require_data(db->query(postgres,"SELECT count(*) AS n FROM axon_data_audit")[0]["n"]==0,"Explicit SQL rollback")
+        require_data(db->find_one(documents,collection,{"_id":"partial"})!=null and db->find_one(documents,collection,{"_id":"skipped"})==null,"Partial MongoDB state")
+        db->delete_one(documents,collection,{"_id":"partial"})
+        print("PASS DATA 06: cross-engine partial failure, explicit rollback and reconciliation")
+
+        db->begin(postgres)
+        caught=false
+        try {db->execute(postgres,"INSERT INTO axon_data_facts VALUES(1,'duplicate',0)")} catch err {caught=err.find("23505")>=0}
+        require_data(caught,"Expected PostgreSQL uniqueness error")
+        db->rollback(postgres)
+        require_data(db->query(postgres,"SELECT count(*) AS n FROM axon_data_facts")[0]["n"]==6,"PostgreSQL recovery")
+        caught=false
+        try {db->find(sqlite,"catalog",{})} catch err {caught=true}
+        require_data(caught and read_catalog(sqlite).size()==4,"Unsupported capability preserves healthy SQL session")
+        caught=false
+        try {db->query(analytics,"SELECT * FROM context_records",[],{"max_rows":1})} catch err {caught=true}
+        require_data(caught and db->query(analytics,"SELECT count(*) AS n FROM context_records")[0]["n"]==5,"Bounded result recovery")
+        print("PASS DATA 07: SQL failure, unsupported capabilities and result-limit recovery")
+
+        db->insert_one(documents,collection,{"_id":"context","kind":"result","context":context})
+        restored=db->find_one(documents,collection,{"_id":"context"})["context"]
+        require_data(json->stringify(restored)==encoded,"Nested context storage round-trip")
+        db->execute(postgres,"INSERT INTO axon_data_audit VALUES($1)",[context["total"]])
+        require_data(db->query(postgres,"SELECT value FROM axon_data_audit")[0]["value"]==62,"Independent SQL audit")
+        print("PASS DATA 08: explicit nested document storage and SQL audit")
+
+        errors=release_data(sqlite,analytics,postgres,documents,collection)
+        require_data(errors.size()==0,"Explicit resource cleanup failed")
+        for connection in [sqlite,analytics,postgres,documents] {require_data(db->is_open(connection)==false,"Connection remained open")}
+        print("PASS DATA 09: owned records removed and every session closed")
+    } catch err {
+        errors=release_data(sqlite,analytics,postgres,documents,collection)
+        if errors.size()>0 {print("Cleanup failures: ",errors.size())}
+        raise err
+    }
+    print("PASS data layer integration acceptance")
+}

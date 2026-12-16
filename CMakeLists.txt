@@ -275,6 +275,21 @@ if(BUILD_TESTING)
             --axon $<TARGET_FILE:axon> --adapter "${AXON_MONGODB_ADAPTER_TEST_EXECUTABLE}" --tls --replica-set --bulk-only)
         set_tests_properties(mongodb.bulk_transactions PROPERTIES TIMEOUT 300)
     endif()
+    # Opt-in acceptance composes real external resources; normal core builds stay independent.
+    if(AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE AND AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE
+       AND AXON_POSTGRESQL_SERVER_BIN AND AXON_MONGODB_ADAPTER_TEST_EXECUTABLE
+       AND AXON_MONGODB_SERVER_EXECUTABLE AND AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE)
+        add_test(NAME data.layer COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_data_layer_fixture.py"
+            --axon $<TARGET_FILE:axon>
+            --duckdb-adapter "${AXON_DUCKDB_ADAPTER_TEST_EXECUTABLE}"
+            --postgresql-adapter "${AXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE}"
+            --postgresql-server-bin "${AXON_POSTGRESQL_SERVER_BIN}"
+            --mongodb-adapter "${AXON_MONGODB_ADAPTER_TEST_EXECUTABLE}"
+            --mongod "${AXON_MONGODB_SERVER_EXECUTABLE}"
+            --admin-helper "${AXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE}")
+        set_tests_properties(data.layer PROPERTIES TIMEOUT 360)
+    endif()
     add_test(NAME sql.native COMMAND axon_test_sql)
     set_tests_properties(sql.native PROPERTIES TIMEOUT 30)
     foreach(case_name registry_type alias_type empty_alias missing_driver missing_database legacy_flat_config option_type unsupported_driver
