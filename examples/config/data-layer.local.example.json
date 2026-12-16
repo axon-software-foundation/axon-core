@@ -1,0 +1,13 @@
+{
+  "sqlite": {"driver": "sqlite", "database": ":memory:"},
+  "duckdb": {"driver": "duckdb", "database": ":memory:", "threads": 1, "memory_limit": "128MB"},
+  "postgresql": {
+    "driver": "postgresql", "database": "postgres", "host": "127.0.0.1", "port": 5432,
+    "user": "axon_test", "password_env": "AXON_POSTGRES_PASSWORD", "sslmode": "verify-full",
+    "sslrootcert": "C:/replace-with-your-server-ca/ca.crt", "connect_timeout": 5
+  },
+  "mongodb": {
+    "driver": "mongodb", "database": "axon_demo", "connection_string_env": "AXON_MONGODB_URI",
+    "connect_timeout": 5, "socket_timeout": 30
+  }
+}

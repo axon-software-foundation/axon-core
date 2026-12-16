@@ -148,3 +148,13 @@ real insert/update transport failpoints). Both run English Axon examples with te
 profiles; the existing Python coordinator only prepares resources and invokes the actual runtime.
 No additional Python implementation of database operations is introduced. Bulk/classic SDK command
 observation distinguishes confirmed indexed write errors from later unknown transport outcomes.
+
+## Data-layer integration
+
+`.github/workflows/data-layer.yml` adds `Four real engines / Linux` on relevant PRs/main pushes
+and manual dispatch. It builds/packages all three independent adapters, configures the complete
+real-service suite, requires `data.layer` to be registered, packages the core and repeats the
+scenario using the extracted package's runner/example and extracted adapters. PostgreSQL/MongoDB
+fixtures own their temporary data, credentials and processes. The job publishes failure diagnostics,
+not releases, and does not change the existing per-adapter or platform checks. Windows full commands
+are in [DATA_LAYER_ACCEPTANCE.md](DATA_LAYER_ACCEPTANCE.md); integrated macOS packaging stays pending.

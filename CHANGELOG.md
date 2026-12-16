@@ -4,6 +4,12 @@
 
 ### Added
 
+- Four-engine Axon acceptance combines native SQLite, external DuckDB, PostgreSQL and MongoDB:
+  parallel reads, local joins, explicit exact values, compact context, partial-write reconciliation
+  and cleanup. Owned authenticated TLS fixtures and extracted-core acceptance preserve service boundaries.
+- A consolidated technical-objective roadmap distinguishes existing surfaces from proposed RAG,
+  protocols, service mode, orchestration, deliberative consensus, observability and external training.
+
 - Independent MongoDB adapter 0.3.0 and db->bulk_write with six write models, ordered/unordered
   execution, safe indexed partial results, exact BSON IDs and conservative pre-dispatch budgets.
 - Explicit session/owner integration for transactional bulk, legacy-adapter feature guards and

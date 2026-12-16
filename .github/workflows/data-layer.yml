@@ -1,0 +1,96 @@
+name: Data layer acceptance
+on:
+  pull_request:
+    paths:
+      - 'adapters/**'
+      - 'runtime/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/data-layer.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'adapters/**'
+      - 'runtime/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/data-layer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: data-layer-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    name: Four real engines / Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools and external PostgreSQL resources
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libcurl4-openssl-dev libssl-dev python3 openssl curl ca-certificates postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev postgresql-17
+      - name: Explicit independent MongoDB SDK and owned server
+        run: |
+          set -euo pipefail
+          python3 tests/fetch_mongodb_prerequisites.py client --destination "$RUNNER_TEMP/mongo-client"
+          python3 tests/test_mongodb_client_patch.py --archive "$RUNNER_TEMP/mongo-client/client.archive"
+          python3 tests/fetch_mongodb_prerequisites.py linux-server --destination "$RUNNER_TEMP/mongo-server"
+          cmake -S "$RUNNER_TEMP/mongo-client/mongo-c-driver-2.5.8" -B "$RUNNER_TEMP/mongo-client-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/mongo-sdk" -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_STATIC=OFF -DENABLE_SHARED=ON -DENABLE_SASL=OFF -DENABLE_SSL=OPENSSL -DENABLE_SNAPPY=OFF -DENABLE_ZSTD=OFF -DENABLE_CLIENT_SIDE_ENCRYPTION=OFF -DENABLE_MONGODB_AWS_AUTH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build "$RUNNER_TEMP/mongo-client-build" --parallel 4
+          cmake --install "$RUNNER_TEMP/mongo-client-build"
+      - name: Build and extract three independent adapters
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/mongo-sdk/lib:${LD_LIBRARY_PATH:-}"
+          for driver in duckdb postgresql mongodb; do
+            cmake -S "adapters/$driver" -B "build-$driver-adapter" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/mongo-sdk" -DAXON_WARNINGS_AS_ERRORS=ON
+            cmake --build "build-$driver-adapter" --parallel 4
+            ctest --test-dir "build-$driver-adapter" -C Release --output-on-failure --no-tests=error
+            cmake --build "build-$driver-adapter" --config Release --target adapter_portable
+          done
+      - name: Build core and run the full four-engine suite
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/mongo-sdk/lib:${LD_LIBRARY_PATH:-}"
+          duck="$PWD/build-duckdb-adapter/adapter-extracted/axon-db-duckdb-v0.1.0-linux-x86_64/bin/axon-db-duckdb"
+          pg="$PWD/build-postgresql-adapter/adapter-extracted/axon-db-postgresql-v0.1.0-linux-x86_64/bin/axon-db-postgresql"
+          mongo="$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.3.0-linux-x86_64/bin/axon-db-mongodb"
+          cmake -S . -B build-data-layer -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DAXON_WARNINGS_AS_ERRORS=ON -DAXON_DUCKDB_ADAPTER_TEST_EXECUTABLE="$duck" -DAXON_POSTGRESQL_ADAPTER_TEST_EXECUTABLE="$pg" -DAXON_POSTGRESQL_SERVER_BIN=/usr/lib/postgresql/17/bin -DAXON_MONGODB_ADAPTER_TEST_EXECUTABLE="$mongo" -DAXON_MONGODB_SERVER_EXECUTABLE="$RUNNER_TEMP/mongo-server/mongodb-linux-x86_64-ubuntu2204-7.0.30/bin/mongod" -DAXON_MONGODB_FIXTURE_ADMIN_EXECUTABLE="$PWD/build-mongodb-adapter/axon_mongodb_fixture_admin"
+          cmake --build build-data-layer --parallel 4
+          ctest --test-dir build-data-layer -C Release --output-on-failure --no-tests=error
+          ctest --test-dir build-data-layer -C Release -R '^data\.layer$' --verbose --no-tests=error
+          cmake --build build-data-layer --config Release --target axon_portable
+      - name: Repeat with the extracted core package
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/mongo-sdk/lib:${LD_LIBRARY_PATH:-}"
+          version="$(tr -d '\r\n' < VERSION)"
+          core="$PWD/build-data-layer/portable-check with spaces/axon-v$version-linux-x86_64"
+          python3 tests/run_data_layer_fixture.py --axon "$core/bin/axon" --acceptance-root "$core" --duckdb-adapter "$PWD/build-duckdb-adapter/adapter-extracted/axon-db-duckdb-v0.1.0-linux-x86_64/bin/axon-db-duckdb" --postgresql-adapter "$PWD/build-postgresql-adapter/adapter-extracted/axon-db-postgresql-v0.1.0-linux-x86_64/bin/axon-db-postgresql" --postgresql-server-bin /usr/lib/postgresql/17/bin --mongodb-adapter "$PWD/build-mongodb-adapter/adapter-extracted/axon-db-mongodb-v0.3.0-linux-x86_64/bin/axon-db-mongodb" --mongod "$RUNNER_TEMP/mongo-server/mongodb-linux-x86_64-ubuntu2204-7.0.30/bin/mongod" --admin-helper "$PWD/build-mongodb-adapter/axon_mongodb_fixture_admin"
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: data-layer-logs-${{ github.run_id }}
+          path: |
+            build-data-layer/Testing/Temporary/
+            build-duckdb-adapter/Testing/Temporary/
+            build-postgresql-adapter/Testing/Temporary/
+            build-mongodb-adapter/Testing/Temporary/
+          if-no-files-found: warn

@@ -1,7 +1,7 @@
 # From beta.1 to a stable release
 
-Alpha.2 was published from b4a32bb40b189e422a1aa2a7e02f98187e80bc7e. The next candidate is
-0.4.0-beta.1, with the fixed scope in BETA_SCOPE.md. Version preparation is not publication.
+Beta.1 is published, with its fixed scope in BETA_SCOPE.md. Main includes additional unreleased
+data capabilities. Select and validate a new candidate separately; version preparation is not publication.
 
 ## Beta surface
 
@@ -51,3 +51,11 @@ transfer when implementing them, so local work reduces unnecessary model-token c
 Follow [COMPATIBILITY.md](COMPATIBILITY.md) before a stable syntax/API break: a new major
 version, migration evidence and an explicitly maintained previous stable line. No 1.x/2.x
 release or long-term-support period is established by the current prerelease work.
+
+## Next data-surface candidate
+
+Require [four-engine acceptance](DATA_LAYER_ACCEPTANCE.md) alongside the existing per-engine,
+protocol, transaction, partial-failure and native platform checks. Repeat the scenario with the
+exact extracted candidate and separately installed adapters. This confirms one composed contract,
+not distributed transactions, automatic RAG, all external deployment versions or the entire roadmap.
+Freeze the supported surface and remaining limitations before choosing a beta/RC/stable version.

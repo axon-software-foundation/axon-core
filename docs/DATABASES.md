@@ -230,3 +230,10 @@ external-service boundary, native/canonical type exchange and required real-serv
 MongoDB adapter >=0.2.0 implements replica-set transactions under the
 [transaction contract](MONGODB_TRANSACTIONS.md); collection-level bulk writes use [MONGODB_BULK.md](MONGODB_BULK.md); change streams remain pending. Generic dictionary
 presence is available independently through [dict->has](DICTIONARIES.md).
+
+## Cross-engine acceptance
+
+The [four-engine guide](DATA_LAYER_ACCEPTANCE.md) constructs all independent adapters and composes
+SQLite, DuckDB, PostgreSQL and MongoDB in one runnable Axon program. Local joins/context preparation,
+exact values, independent parallel reads and explicit rollback/compensation preserve each backend's
+semantics. A shared connection API does not provide cross-engine atomicity or auto-install services.
