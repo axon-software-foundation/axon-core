@@ -337,7 +337,10 @@ try:
     inputs = convert(inputs)
     source = request["source"]
     sys.path.insert(0, os.path.dirname(source))
-    body = ast.parse(textwrap.dedent(request["code"]), filename=source, mode="exec")
+    # Match Python's universal newlines before computing the common indentation.
+    # Otherwise a CRLF-only blank line makes textwrap keep the whole block indented.
+    code = request["code"].replace("\r\n", "\n").replace("\r", "\n")
+    body = ast.parse(textwrap.dedent(code), filename=source, mode="exec")
     ast.increment_lineno(body, request["line"] - 1)
     function = ast.FunctionDef(name="__axon_block", args=ast.arguments(posonlyargs=[],args=[ast.arg(arg=k) for k in inputs],kwonlyargs=[],kw_defaults=[],defaults=[]),body=body.body or [ast.Pass()],decorator_list=[])
     module = ast.fix_missing_locations(ast.Module(body=[function],type_ignores=[]))

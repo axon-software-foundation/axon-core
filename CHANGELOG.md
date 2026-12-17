@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux Docker candidate resolves its digest-pinned Ubuntu 24.04 base from ECR Public instead of
+  Docker Hub and uses an isolated anonymous Docker configuration, avoiding inherited credentials
+  and the failing Hub token endpoint without weakening build/runtime validation.
+- Python blocks normalize physical source newlines before dedent, preventing CRLF Windows checkouts
+  copied into Linux containers from producing spurious IndentationError. Regression acceptance keeps
+  real indentation errors, typed results, parallel execution, deadlines and beta integration covered.
+
 ### Added
 
 - Four-engine Axon acceptance combines native SQLite, external DuckDB, PostgreSQL and MongoDB:

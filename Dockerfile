@@ -1,5 +1,6 @@
 # Linux-only build/test and runtime images. No registry publication in this file.
-FROM ubuntu:24.04 AS build-env
+ARG AXON_UBUNTU_IMAGE=public.ecr.aws/docker/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+FROM ${AXON_UBUNTU_IMAGE} AS build-env
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        build-essential cmake ninja-build git ca-certificates libcurl4-openssl-dev libssl-dev python3 \
@@ -17,7 +18,7 @@ RUN bash scripts/check-release.sh \
 FROM scratch AS artifacts
 COPY --from=build /src/dist/ /
 
-FROM ubuntu:24.04 AS runtime
+FROM ${AXON_UBUNTU_IMAGE} AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libstdc++6 ca-certificates libcurl4t64 \
     && rm -rf /var/lib/apt/lists/* \

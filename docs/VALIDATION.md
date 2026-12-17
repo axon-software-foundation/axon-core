@@ -458,3 +458,15 @@ All six external resource paths must be configured; absent registration must be 
 See [DATA_LAYER_ACCEPTANCE.md](DATA_LAYER_ACCEPTANCE.md) for full from-empty build, package and
 extracted-core commands. Existing per-engine suites remain necessary. A successful Linux run
 is not native Windows/macOS acceptance or a general performance/token-saving benchmark.
+
+## Python source line endings
+
+`python.line_endings` writes actual LF/CRLF fixtures into a temporary tree and runs the real Axon and
+Python processes. It includes the documented newline example, imported Python interop, parallel interop,
+flow timeout (exit 1, TimeoutError and no continuation) and the beta local HTTP integration. Tests never
+rewrite the checkout or normalize the expected error away. The C++ `python.process` suite separately
+covers CR/mixed input, tabs, nested indentation, multiline strings and unchanged explicit escapes.
+
+For this fix the focused gate is `ctest --test-dir build-python-crlf -C Release -R '^(python\.|beta\.integration$)' --output-on-failure --no-tests=error`.
+Run the complete suite and the actual Docker build after the focused gate. The Docker runtime remains
+non-root and retains version, test and task-example smoke checks.
