@@ -184,3 +184,22 @@ checks that a failed parallel Python call cancels its sleeping sibling without c
 streams, exceptions, cancellation, overlap, limits, executable selection and shell status. No
 pandas/scikit-learn or model service is needed for automated acceptance. Windows/macOS and exact
 portable acceptance must run for the new patch before platform support is claimed.
+
+## Physical source newlines across platforms
+
+Python code uses universal physical newlines before common indentation is removed. LF and CRLF Axon
+files behave consistently when a Windows checkout is copied into a Linux container. The external
+Python runner also accepts CR or mixed physical line separators in its code input. This does not add
+support for CR-only Axon files generally or change shell normalization.
+
+Physical line endings in Python multiline literals follow Python's universal-newline convention;
+explicit escapes such as `r"\r\n"` keep their characters. Nested indentation and tabs are not flattened,
+and invalid Python indentation still raises catchable InteropError. The typed value contract, process
+isolation, output channels, deadlines and cancellation are unchanged.
+
+[python_line_endings.axon](../examples/validation/python_line_endings.axon) demonstrates multiline
+inputs, nested blocks, physical strings, explicit escapes, parallel values and recovery from a genuine
+indentation error. `tests/run_python_line_endings.py --axon EXECUTABLE` creates private LF/CRLF copies
+and also runs the existing interop, parallel, timeout and beta-integration examples with real Python.
+CTest registers it as `python.line_endings`; it needs no external model/database or third-party Python
+package. Each platform's normal full suite and Docker build remain required separately.

@@ -1,0 +1,41 @@
+# Run directly, or through tests/run_python_line_endings.py for byte-exact LF/CRLF copies.
+flow Newlines {debug=false timeout=15}
+func require_newline(ok,message) {if ok!=true {raise message}}
+func newline_worker(value) {
+    python [
+        number=value,
+    ] {
+        # Blank lines and nested indentation must work after a Windows checkout.
+
+        items=[]
+        for item in [number, 2]:
+            items.append(item)
+        return {"total":sum(items), "empty":None}
+    }
+    return __result__
+}
+main {
+    result=newline_worker(40)
+    require_newline(result["total"]==42 and result["empty"]==null,"Nested block and explicit inputs")
+    print("PASS NEWLINE 01: multiline inputs, nested indentation and blank lines")
+    python {
+        text='''first
+        second'''
+        return text, r"\r\n"
+    }
+    require_newline(__result__[0]=="first\nsecond" and __result__[1]=="\\r\\n","Literal line endings or escapes")
+    print("PASS NEWLINE 02: triple-quoted text and unchanged escaped characters")
+    parallel {left=newline_worker(18) right=newline_worker(20)}
+    require_newline(left["total"]==20 and right["total"]==22,"Independent Python processes")
+    caught=false
+    try {
+        python {
+            if True:
+            return 1
+        }
+    } catch err {caught=err.find("IndentationError")>=0}
+    require_newline(caught,"Real invalid Python indentation must stay an error")
+    require_newline(newline_worker(40)["total"]==42,"Recovery after invalid Python")
+    print("PASS NEWLINE 03: parallel values, real indentation errors and recovery")
+    print("PASS Python source newline acceptance")
+}

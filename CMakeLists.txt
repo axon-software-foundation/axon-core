@@ -174,6 +174,10 @@ if(BUILD_TESTING)
     set_tests_properties(python.deadline PROPERTIES TIMEOUT 15)
     add_test(NAME python.process COMMAND axon_test_python)
     set_tests_properties(python.process PROPERTIES ENVIRONMENT "AXON_PYTHON=${Python3_EXECUTABLE}" TIMEOUT 45)
+    add_test(NAME python.line_endings COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_python_line_endings.py"
+            --axon $<TARGET_FILE:axon>)
+    set_tests_properties(python.line_endings PROPERTIES TIMEOUT 180)
     foreach(python_example python_interop interop_parallel)
         add_test(NAME python.${python_example} COMMAND ${CMAKE_COMMAND} -E env "AXON_PYTHON=${Python3_EXECUTABLE}"
             $<TARGET_FILE:axon> run "${CMAKE_CURRENT_SOURCE_DIR}/examples/validation/${python_example}.axon")

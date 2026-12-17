@@ -38,6 +38,19 @@ int main(){
         auto r=run("return x, text, {'bool': True, 'none': None}",input);
         require(r.list.at(0).n==input.dict.at("x").n,"precision lost");require(r.list.at(1).s==input.dict.at("text").s,"UTF-8/NUL lost");require(r.list.at(2).dict.at("bool").b&&r.list.at(2).dict.at("none").is_null(),"types lost");
     });
+    test("Python source universal newlines before indentation",[]{
+        for(const std::string newline:{"\n","\r\n","\r"}) {
+            const std::string code=newline+"    values=[]"+newline+"    for value in [20,22]:"+newline+
+                "        values.append(value)"+newline+"    return sum(values)"+newline+"    "+newline;
+            require(run(code).n==42,"newlines changed block indentation");
+        }
+        require(run("\r\n    value=20\n    if True:\r\n        value += 22\r    return value\n").n==42,"mixed newlines");
+        require(run("\r\n\tif True:\r\n\t\treturn 42\r\n").n==42,"tab indentation");
+        auto value=run("\r\n    text='''first\r\n    second'''\r\n    return text, r'\\r\\n'\r\n");
+        require(value.list.at(0).s=="first\nsecond"&&value.list.at(1).s=="\\r\\n","literal escapes or universal string newlines changed");
+        error([]{run("\r\n    if True:\r\n    return 1\r\n");},"IndentationError");
+        require(run("\r\n    return 42\r\n").n==42,"newlines recovery");
+    });
     test("normal output cannot spoof return channel",[]{
         std::ostringstream out,err;auto r=axon::run_python_block("import sys\nprint('__COG__999')\nprint('diagnostic',file=sys.stderr)\nreturn 42",object(),"test.axon",1,axon::ExecutionControl(),out,err);
         require(r.n==42&&out.str().find("__COG__999")!=std::string::npos&&err.str().find("diagnostic")!=std::string::npos,"streams mixed");

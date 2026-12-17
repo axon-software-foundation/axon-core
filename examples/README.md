@@ -163,3 +163,11 @@ partial failure/recovery and closes resources. Copy `config/data-layer.local.exa
 a customized local root profile does not already exist. Configure real endpoints, TLS and secrets
 outside git. For complete adapter construction and owned disposable-service acceptance, see
 [DATA_LAYER_ACCEPTANCE.md](../docs/DATA_LAYER_ACCEPTANCE.md). No SQL is sent to MongoDB.
+
+## Python source newline acceptance
+
+`validation/python_line_endings.axon` requires external Python only, and demonstrates multiline
+bindings, nested code, triple-quoted text, literal escapes, parallel calls and catchable indentation
+errors. Run it directly or use `tests/run_python_line_endings.py --axon EXECUTABLE` to exercise actual
+LF/CRLF source copies and the existing interop/parallel/timeout/beta scenarios. This is useful when a
+Windows working copy is built inside Linux Docker. See [PYTHON_INTEROP.md](../docs/PYTHON_INTEROP.md).

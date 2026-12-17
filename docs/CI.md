@@ -158,3 +158,17 @@ scenario using the extracted package's runner/example and extracted adapters. Po
 fixtures own their temporary data, credentials and processes. The job publishes failure diagnostics,
 not releases, and does not change the existing per-adapter or platform checks. Windows full commands
 are in [DATA_LAYER_ACCEPTANCE.md](DATA_LAYER_ACCEPTANCE.md); integrated macOS packaging stays pending.
+
+## Linux Docker base-image authentication and source newlines
+
+The candidate image uses digest-pinned Docker Official Ubuntu 24.04 from ECR Public in both Ubuntu
+stages. Its isolated job-local empty DOCKER_CONFIG avoids inherited registry credentials. The default
+base-image path no longer uses Docker Hub's token endpoint; no Docker Hub/AWS login is needed.
+CTest, native/extracted packaging and non-root runtime smoke checks remain mandatory. Registry
+access failure is not treated as a passing build.
+
+`python.line_endings` runs real LF and CRLF source copies, including multiline Python, imported Axon
+helpers, parallel interop, deadlines and beta HTTP/data/interop acceptance. `python.process` also checks
+raw CR/mixed newlines, tabs, physical multiline strings, preserved escapes and genuine indentation
+errors. This catches a Windows-checkout-to-Linux Docker regression without needing Docker for the
+focused test. See [DOCKER_BUILD.md](../DOCKER_BUILD.md) for the actual container build and smoke checks.
