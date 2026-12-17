@@ -181,6 +181,8 @@ std::string Interpreter::to_string(const Value& v) {
             }
             return r + "}";
         }
+        case Value::Kind::Database:
+            return "<database " + (v.declaration ? v.declaration->name : std::string("invalid")) + ">";
         default: return "<bytes>";
     }
 }
@@ -458,7 +460,7 @@ std::unique_ptr<Interpreter> Interpreter::fork_branch(EnvPtr env, EnvPtr& branch
         auto& context=interop_contexts[source->_interop.get()];
         if(!context) context=std::make_shared<Value>(Value::null());
         copied->_interop=context;
-        for (const auto& item : source->_vars) copied->set(item.first, copy_value(item.second));
+        for (const auto& item : source->_vars) copied->_vars.emplace(item.first, copy_value(item.second));
         return copied;
     };
     branch->_global_env = copy_env(_global_env);
@@ -512,6 +514,10 @@ Value Interpreter::exec_parallel(const std::vector<AxonNode*>& branches, EnvPtr 
         for (const auto* branch : branches)
             if (!branch || (branch->type != AXON_NODE_ASSIGNMENT && branch->type != AXON_NODE_EXPR_STMT))
                 throw RaiseSignal{"ParallelError: each branch must be an assignment or expression"};
+    }
+    if (!pipeline_group) {
+        for (const auto* branch : branches)
+            if (branch->type==AXON_NODE_ASSIGNMENT) env->protect_database(branch->as.assignment.name);
     }
     struct Branch {
         std::unique_ptr<Interpreter> interpreter;
@@ -648,6 +654,46 @@ Value Interpreter::run(AxonNode* program) {
 // Pass 1 — collect agents, flows, graph
 // ─────────────────────────────────────────────────────────────
 void Interpreter::collect(AxonNode* prog, EnvPtr env) {
+    // Local configurations are collected first so references may precede their declaration.
+    for (size_t i=0; i<prog->as.program.stmts.count; ++i) {
+        auto* definition=prog->as.program.stmts.items[i];
+        if (!definition || definition->type!=AXON_NODE_DATABASE_DEF) continue;
+        const std::string name=definition->as.database_def.name;
+        for (size_t j=0; j<prog->as.program.stmts.count; ++j) {
+            auto* other=prog->as.program.stmts.items[j];
+            const char* symbol=nullptr;
+            if(other->type==AXON_NODE_AGENT_DEF) symbol=other->as.agent_def.name;
+            else if(other->type==AXON_NODE_FLOW_DEF) symbol=other->as.flow_def.name;
+            else if(other->type==AXON_NODE_FUNC_DEF) symbol=other->as.func_def.name;
+            else if(other->type==AXON_NODE_STORAGE_DEF) symbol=other->as.storage_def.name;
+            else if(other->type==AXON_NODE_EMBEDDING_DEF) symbol=other->as.embedding_def.name;
+            else if(other->type==AXON_NODE_ROLE_DEF) symbol=other->as.role_def.name;
+            if(symbol && name==symbol)
+                throw RaiseSignal{"DatabaseDeclarationError: conflicting declaration name '"+name+"'"};
+        }
+        if(_agents.count(name)||_flows.count(name)||_storages.count(name))
+            throw RaiseSignal{"DatabaseDeclarationError: conflicting declaration name '"+name+"'"};
+        Value config;config.kind=Value::Kind::Dict;
+        for(size_t j=0;j<definition->as.database_def.entries.count;++j) {
+            const auto& field=definition->as.database_def.entries.items[j];
+            const std::string key=field.key;
+            if(key=="password"||key=="connection_string")
+                throw RaiseSignal{"DatabaseDeclarationError: "+name+": use password_env or connection_string_env for credentials"};
+            config.dict.emplace(key,eval(field.value,env));
+        }
+        for (const auto* required : {"driver", "database"}) {
+            if (!config.dict.count(required))
+                throw RaiseSignal{"DatabaseDeclarationError: "+name+": missing required attribute '"+required+"'"};
+        }
+        try {SqlRuntime::validate_config(config,true);}
+        catch(const std::exception& error) {
+            throw RaiseSignal{"DatabaseDeclarationError: "+name+": "+error.what()};
+        }
+        auto definition_value=std::make_shared<DatabaseDeclaration>();
+        definition_value->name=name;definition_value->attributes=std::move(config.dict);
+        Value value;value.kind=Value::Kind::Database;value.declaration=std::move(definition_value);
+        env->define_database(name,std::move(value));
+    }
     for (size_t i = 0; i < prog->as.program.stmts.count; ++i) {
         AxonNode* s = prog->as.program.stmts.items[i];
         if (!s) continue;
@@ -732,6 +778,9 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
                         if (k[0] == '_') continue;                    // private
                         if (k.rfind("flow.", 0) == 0) continue;       // flow.*
                         if (k.rfind("__", 0) == 0) continue;          // __internal__
+                        const auto prior=env->get(k);
+                        if(v.kind==Value::Kind::Database && prior.kind==Value::Kind::Database &&
+                           v.declaration==prior.declaration) continue;
                         env->set(k, v);
                     }
 
@@ -784,6 +833,19 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
                 env->set(std::string("flow.") + kv.key, v);
                 // Add to flow dict for FlowName.key access
                 if (kv.key) flow_dict.dict[kv.key] = v;
+            }
+            for(size_t j=0;j<s->as.flow_def.database_refs.count;++j) {
+                const auto* reference=s->as.flow_def.database_refs.items[j];
+                const std::string alias=reference->as.identifier.name;
+                const auto value=env->get(alias);
+                if(value.kind!=Value::Kind::Database || !value.declaration)
+                    throw RaiseSignal{"FlowDatabaseError: "+flow_name+".database: '"+alias+"' is not a database declaration"};
+                if(!databases.dict.emplace(alias,value).second)
+                    throw RaiseSignal{"FlowDatabaseError: duplicate reference '"+alias+"'"};
+            }
+            if(s->as.flow_def.database_refs.count) {
+                flow_dict.dict["database"]=databases;
+                env->set("flow.database",databases);
             }
             // Register flow dict by name: Extractor.input → Extractor["input"]
             if (!flow_name.empty()) env->set(flow_name, flow_dict);
@@ -877,6 +939,8 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
 
 
 void Interpreter::collect_agent(AxonNode* node, EnvPtr env) {
+    if(env->get(node->as.agent_def.name).kind==Value::Kind::Database)
+        throw RaiseSignal{"DatabaseDeclarationError: conflicting agent name"};
     AgentDef def;
     def.name       = node->as.agent_def.name;
     def.provider   = node->as.agent_def.provider
@@ -1735,6 +1799,7 @@ Value Interpreter::eval(AxonNode* node, EnvPtr env) {
                 case Value::Kind::List:    return Value::from(std::string("list"));
                 case Value::Kind::Dict:    return Value::from(std::string("dict"));
                 case Value::Kind::Bytes:   return Value::from(std::string("bytes"));
+                case Value::Kind::Database:return Value::from(std::string("database"));
                 default:                   return Value::from(std::string("null"));
             }
         }
@@ -1818,6 +1883,13 @@ Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
     if (node->as.binary_expr.op == AXON_OP_OR)
         return Value::from(truthy(L) || truthy(eval(node->as.binary_expr.right, env)));
     Value R = eval(node->as.binary_expr.right, env);
+    if(L.kind==Value::Kind::Database || R.kind==Value::Kind::Database) {
+        const auto op=node->as.binary_expr.op;
+        if(op!=AXON_OP_EQ && op!=AXON_OP_NEQ)
+            throw RaiseSignal{"DatabaseDeclarationError: declarations support identity equality only"};
+        const bool same=L.kind==R.kind && L.declaration==R.declaration;
+        return Value::from(op==AXON_OP_EQ ? same : !same);
+    }
 
     switch (node->as.binary_expr.op) {
         case AXON_OP_ADD:
@@ -1858,6 +1930,8 @@ Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
 
 Value Interpreter::eval_unary(AxonNode* node, EnvPtr env) {
     Value v = eval(node->as.unary_expr.operand, env);
+    if(v.kind==Value::Kind::Database && node->as.unary_expr.op==AXON_OP_NEG)
+        throw RaiseSignal{"DatabaseDeclarationError: cannot negate a declaration"};
     if (node->as.unary_expr.op == AXON_OP_NEG)
         return Value::from(-v.n);
     if (node->as.unary_expr.op == AXON_OP_NOT)
@@ -1866,6 +1940,13 @@ Value Interpreter::eval_unary(AxonNode* node, EnvPtr env) {
 }
 
 Value Interpreter::attr_of(const Value& obj, const std::string& attr) {
+    if(obj.kind==Value::Kind::Database) {
+        if(!obj.declaration) throw RaiseSignal{"DatabaseDeclarationError: invalid declaration"};
+        const auto it=obj.declaration->attributes.find(attr);
+        if(it==obj.declaration->attributes.end())
+            throw RaiseSignal{"DatabaseDeclarationError: unknown attribute '"+attr+"'"};
+        return it->second;
+    }
     if (obj.kind == Value::Kind::Dict) {
         auto it = obj.dict.find(attr);
         return it != obj.dict.end() ? it->second : Value::null();
@@ -1928,6 +2009,8 @@ Value Interpreter::eval_method(AxonNode* node, EnvPtr env) {
         std::string(node->as.method_call.obj->as.identifier.name)=="__result__" &&
         (method=="append" || method=="pop"))
         throw RaiseSignal{"InteropError: __result__ is read-only; copy it before modifying"};
+    if(obj.kind==Value::Kind::Database)
+        throw RaiseSignal{"DatabaseDeclarationError: database declarations have no methods"};
     // Evaluate args once for all method calls
     std::vector<Value> args;
     for (size_t i = 0; i < node->as.method_call.args.count; ++i)
@@ -2264,6 +2347,7 @@ Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
             case Value::Kind::List:    return Value::from(std::string("list"));
             case Value::Kind::Dict:    return Value::from(std::string("dict"));
             case Value::Kind::Bytes:   return Value::from(std::string("bytes"));
+            case Value::Kind::Database:return Value::from(std::string("database"));
             default:                   return Value::from(std::string("null"));
         }
     }
@@ -2350,6 +2434,8 @@ Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
 Value Interpreter::eval_index(AxonNode* node, EnvPtr env) {
     Value obj   = eval(node->as.index_access.obj,   env);
     Value index = eval(node->as.index_access.index, env);
+    if(obj.kind==Value::Kind::Database)
+        throw RaiseSignal{"DatabaseDeclarationError: use attribute access, not indexing"};
 
     try {
         // String index: s[i] → single character (supports negative indices)
@@ -2415,6 +2501,8 @@ void Interpreter::runtime_error(const std::string& msg, int line) {
 // path = list of keys to follow, value to set at the end
 static bool deep_set(Value& root, const std::vector<Value>& path,
                      size_t depth, const Value& val) {
+    if(root.kind==Value::Kind::Database)
+        throw RaiseSignal{"DatabaseDeclarationError: declaration attributes are immutable"};
     if (depth == path.size() - 1) {
         // At the target level
         const Value& k = path[depth];
@@ -2488,6 +2576,18 @@ Value Interpreter::exec_attr_assign(AxonNode* node, EnvPtr env) {
     AxonNode* obj_node = node->as.attr_assign.obj;
     const char* attr   = node->as.attr_assign.attr;
 
+    auto* declaration_root=obj_node;
+    while(declaration_root && (declaration_root->type==AXON_NODE_ATTR_ACCESS ||
+                              declaration_root->type==AXON_NODE_INDEX_ACCESS)) {
+        declaration_root=declaration_root->type==AXON_NODE_ATTR_ACCESS
+            ? declaration_root->as.attr_access.obj : declaration_root->as.index_access.obj;
+    }
+    if(declaration_root && declaration_root->type==AXON_NODE_IDENTIFIER &&
+       env->contains(declaration_root->as.identifier.name)) {
+        const auto container=eval(obj_node,env);
+        if(container.kind==Value::Kind::Database)
+            throw RaiseSignal{"DatabaseDeclarationError: declaration attributes are immutable"};
+    }
     if (!obj_node || obj_node->type != AXON_NODE_IDENTIFIER || !attr)
         return Value::null();
 

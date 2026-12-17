@@ -5,6 +5,10 @@ Native calls use `module->function(...)` without imports. The dispatcher is in
 are delegated to [modules.cpp](../runtime/src/modules.cpp). Implementation and validation are
 separate: the examples below assert selected behavior, not complete conformance of each API.
 
+`db->connect` and `db->validate` also accept native immutable database configurations;
+`sql->connect` retains the same compatibility. Configuration declarations and live handles are
+different types. See [DATABASE_DECLARATIONS.md](DATABASE_DECLARATIONS.md).
+
 ## Strings, numbers and lists
 
 `find`/`index` is a **literal** substring search returning a zero-based index or `-1`.

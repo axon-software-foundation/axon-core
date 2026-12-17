@@ -24,6 +24,7 @@ inline V encode(const V& v, unsigned depth=0) {
     if(depth>60) fail("value nesting limit exceeded");
     V out=list();
     switch(v.kind) {
+    case V::Kind::Database: fail("database declarations cannot cross the data wire");
     case V::Kind::Null: out.list={str("null")}; break;
     case V::Kind::Bool: out.list={str("bool"),v}; break;
     case V::Kind::Number:

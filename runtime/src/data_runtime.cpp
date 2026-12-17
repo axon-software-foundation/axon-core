@@ -65,6 +65,11 @@ struct SqlRuntime::Impl {
 SqlRuntime::SqlRuntime():impl(std::make_unique<Impl>()) {}
 SqlRuntime::~SqlRuntime()=default;
 void SqlRuntime::validate_config(const Value& config,bool explicit_fields) {
+    if(config.kind==Value::Kind::Database) {
+        if(!config.declaration) fail("invalid database declaration");
+        Value attributes=object();attributes.dict=config.declaration->attributes;
+        validate_config(attributes,explicit_fields);return;
+    }
     if(explicit_fields&&(config.kind!=Value::Kind::Dict||!config.dict.count("driver")||!config.dict.count("database")))
         fail("flow configuration requires explicit driver and database fields");
     driver_definitions().at(driver_name(config)).validate(config,explicit_fields);
@@ -72,6 +77,11 @@ void SqlRuntime::validate_config(const Value& config,bool explicit_fields) {
 Value SqlRuntime::call(const std::string& name,const std::vector<Value>& args,
                       std::shared_ptr<const ExecutionControl> control,uintptr_t owner) {
     if(control) control->check();
+    if((name=="connect"||name=="validate")&&args.size()==1&&args[0].kind==Value::Kind::Database) {
+        if(!args[0].declaration) fail("invalid database declaration");
+        Value attributes=object();attributes.dict=args[0].declaration->attributes;
+        return call(name,{std::move(attributes)},std::move(control),owner);
+    }
     if(name=="validate") {
         if(args.size()!=1) fail("validate requires one configuration dictionary");
         validate_config(args[0]);return Value::from(true);

@@ -10,6 +10,7 @@ correctness. **Published** requires actual downloadable artifacts. Historical ph
 | Lexer/parser and CLI check/run | Implemented, selected positive/negative tests | `tests/test_cli.cmake`; `check` does not recursively resolve imports |
 | Functions, recursion, closures, positional calls | Implemented and tested, including strict user-function arity | `test_function_*` in `tests/test_interpreter.cpp`; keywords/variadics/default parameters pending |
 | Basic control flow and values | Implemented and tested | Interpreter tests; functions currently report `typeof == "dict"` |
+| Native database declarations | Implemented in current source; additive to dictionary/JSON APIs | `database.declarations`: immutable attributes, imports, per-flow references, real SQLite and LF/CRLF positive/negative contracts. External schemas are validated without opening services; see [DATABASE_DECLARATIONS.md](docs/DATABASE_DECLARATIONS.md). |
 | Relative imports/private symbols | Implemented, CLI regressions | Canonical duplicate/circular loads are skipped, not a full cycle resolver |
 | Three agent invocation forms | Implemented and tested | `Agent(value)`, `Agent->Task(value)`, `value >> Agent` |
 | Task inputs/cached results | Implemented and tested | `test_task_*`; recording adapter only in tests, plus manual live Ollama check |

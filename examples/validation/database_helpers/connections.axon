@@ -1,0 +1,10 @@
+database ImportedCatalog {
+    driver sqlite
+    database = ":memory:"
+}
+database _PrivateCatalog {
+    driver sqlite
+    database = ":memory:"
+}
+func imported_database() {return ImportedCatalog}
+func private_database() {return _PrivateCatalog}

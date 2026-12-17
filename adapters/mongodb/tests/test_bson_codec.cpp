@@ -26,6 +26,14 @@ int main() {
     bytes.kind = V::Kind::Bytes;
     bytes.bytes = {0, 255, 1};
     data.dict["bytes"] = bytes;
+    V declaration;
+    declaration.kind = V::Kind::Database;
+    declaration.declaration = std::make_shared<DatabaseDeclaration>();
+    V resource_document;
+    resource_document.kind = V::Kind::Dict;
+    resource_document.dict["resource"] = declaration;
+    rejects([&] { to_bson(resource_document, false); });
+    rejects([&] { to_bson(resource_document, true); });
     auto encoded = to_bson(data, false);
     auto decoded = from_bson(encoded.get(), false);
     require(decoded.dict.at("bytes").bytes == bytes.bytes);

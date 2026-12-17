@@ -42,10 +42,10 @@ file(COPY "${source}/licenses" DESTINATION "${root}")
 file(COPY "${source}/docs/PORTABLE.md" "${source}/docs/RELEASE_NOTES.md"
     "${source}/docs/ROADMAP.md" "${source}/docs/HTTP_STATUS.md"
     "${source}/docs/LANGUAGE.md" "${source}/docs/MODULES.md" "${source}/docs/BETA_SCOPE.md"
-    "${source}/docs/EXECUTION_CONTROL.md" "${source}/docs/PARALLEL.md" "${source}/docs/INTEROP.md" "${source}/docs/PYTHON_INTEROP.md" "${source}/docs/DATABASES.md" "${source}/docs/POSTGRESQL.md" "${source}/docs/EXTERNAL_SERVICES.md" "${source}/docs/MONGODB.md" "${source}/docs/MONGODB_TRANSACTIONS.md" "${source}/docs/MONGODB_BULK.md" "${source}/docs/DATA_LAYER_ACCEPTANCE.md" "${source}/docs/DICTIONARIES.md" "${source}/docs/COMPATIBILITY.md" DESTINATION "${root}/docs")
+    "${source}/docs/EXECUTION_CONTROL.md" "${source}/docs/PARALLEL.md" "${source}/docs/INTEROP.md" "${source}/docs/PYTHON_INTEROP.md" "${source}/docs/DATABASES.md" "${source}/docs/DATABASE_DECLARATIONS.md" "${source}/docs/POSTGRESQL.md" "${source}/docs/EXTERNAL_SERVICES.md" "${source}/docs/MONGODB.md" "${source}/docs/MONGODB_TRANSACTIONS.md" "${source}/docs/MONGODB_BULK.md" "${source}/docs/DATA_LAYER_ACCEPTANCE.md" "${source}/docs/DICTIONARIES.md" "${source}/docs/COMPATIBILITY.md" DESTINATION "${root}/docs")
 file(COPY "${source}/examples/validation" DESTINATION "${root}/examples" PATTERN "__pycache__" EXCLUDE PATTERN "*.pyc" EXCLUDE)
 file(COPY "${source}/examples/flows.axon" DESTINATION "${root}/examples")
-file(COPY "${source}/tests/run_beta_acceptance.py" "${source}/tests/run_mongodb_acceptance.py" "${source}/tests/run_mongodb_transactions.py" "${source}/tests/run_data_layer_acceptance.py" "${source}/tests/run_python_line_endings.py" DESTINATION "${root}/tests")
+file(COPY "${source}/tests/run_beta_acceptance.py" "${source}/tests/run_mongodb_acceptance.py" "${source}/tests/run_mongodb_transactions.py" "${source}/tests/run_data_layer_acceptance.py" "${source}/tests/run_python_line_endings.py" "${source}/tests/run_database_declarations.py" DESTINATION "${root}/tests")
 file(COPY "${source}/examples/config/mongodb.local.example.json" "${source}/examples/config/data-layer.local.example.json" DESTINATION "${root}/examples/config")
 file(COPY "${source}/docs/proposals/NONRELATIONAL_DATA.md" DESTINATION "${root}/docs/proposals")
 
@@ -168,7 +168,7 @@ if(version_pos LESS 0)
     message(FATAL_ERROR "Extracted CLI version does not match VERSION")
 endif()
 smoke(0 test)
-foreach(sample functions main tasks delays sqlite flow_database external_data_errors postgresql_config dictionary_presence mongodb_config)
+foreach(sample functions main tasks delays sqlite flow_database database_declarations external_data_errors postgresql_config dictionary_presence mongodb_config)
     smoke(0 run "${installed}/examples/validation/${sample}.axon")
 endforeach()
 smoke(0 run "${installed}/examples/flows.axon")

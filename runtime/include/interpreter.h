@@ -37,6 +37,9 @@ namespace axon {
 // ─────────────────────────────────────────────────────────────
 using Value = AxonValue;
 
+struct ReturnSignal { Value value; };
+struct RaiseSignal  { std::string message; };
+
 // ─────────────────────────────────────────────────────────────
 // Environment — lexical scope (chain of maps)
 // ─────────────────────────────────────────────────────────────
@@ -46,7 +49,19 @@ public:
     explicit Env(std::shared_ptr<Env> parent = nullptr)
         : _interop(parent ? parent->_interop : std::make_shared<Value>(Value::null())), _parent(std::move(parent)) {}
 
+    void define_database(const std::string& k, Value v) {
+        if (contains(k)) throw RaiseSignal{"DatabaseDeclarationError: duplicate or conflicting name '" + k + "'"};
+        _vars.emplace(k, std::move(v));
+    }
+    void protect_database(const std::string& k) const {
+        const auto found = _vars.find(k);
+        if (found == _vars.end()) {if (_parent) _parent->protect_database(k); return;}
+        const auto& current = found->second;
+        if (current.kind == Value::Kind::Database && current.declaration && current.declaration->name == k)
+            throw RaiseSignal{"DatabaseDeclarationError: cannot rebind declaration '" + k + "'"};
+    }
     void set(const std::string& k, Value v) {
+        protect_database(k);
         _vars[k] = std::move(v);
     }
 
@@ -73,6 +88,7 @@ public:
 
     // Assign to existing binding (walk up the chain)
     void assign(const std::string& k, Value v) {
+        protect_database(k);
         if (_vars.count(k)) { _vars[k] = std::move(v); return; }
         if (_parent)         { _parent->assign(k, std::move(v)); return; }
         _vars[k] = std::move(v); // create in current scope
@@ -107,12 +123,6 @@ inline EnvPtr make_env(EnvPtr parent = nullptr) {
 inline EnvPtr child_env(EnvPtr parent) {
     return std::make_shared<Env>(std::move(parent));
 }
-
-// ─────────────────────────────────────────────────────────────
-// Signals for control flow
-// ─────────────────────────────────────────────────────────────
-struct ReturnSignal { Value value; };
-struct RaiseSignal  { std::string message; };
 
 // ─────────────────────────────────────────────────────────────
 // AgentDefinition — compiled agent from AST
