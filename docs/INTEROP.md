@@ -10,8 +10,8 @@ controlled process backend. See [PYTHON_INTEROP.md](PYTHON_INTEROP.md) for the c
 
 ## Connection contract
 
-`sql->connect(config)` returns a runtime-scoped connection handle. Configuration is a dictionary,
-so it can be declared in a flow, constructed in a function, or created in main. Opening a connection
+`sql->connect(config)` returns a runtime-scoped connection handle. Configuration may be a native top-level database declaration or an existing dictionary/JSON value.
+Dictionaries may be constructed in a function, main or a flow registry; native declarations are top-level. Opening a connection
 is explicit; a flow configuration does not open a database automatically. Keep live resource creation
 inside executable code so it runs under the flow's execution budget.
 

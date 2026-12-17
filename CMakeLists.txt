@@ -186,6 +186,9 @@ if(BUILD_TESTING)
     add_test(NAME beta.integration COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_beta_acceptance.py" --axon $<TARGET_FILE:axon>)
     set_tests_properties(beta.integration PROPERTIES TIMEOUT 45)
+    add_test(NAME database.declarations COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_database_declarations.py" --axon $<TARGET_FILE:axon>)
+    set_tests_properties(database.declarations PROPERTIES TIMEOUT 120)
     add_test(NAME release.metadata COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_release_metadata.py" --axon $<TARGET_FILE:axon>)
     set_tests_properties(release.metadata PROPERTIES TIMEOUT 15)

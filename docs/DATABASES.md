@@ -1,5 +1,9 @@
 # Database connections and external adapters
 
+Native named database configurations are an additive current-source feature; see [DATABASE_DECLARATIONS.md](DATABASE_DECLARATIONS.md).
+Existing dictionary/JSON connection APIs remain supported. `database.declarations` validates the
+new contract with real SQLite and LF/CRLF source copies; external services remain separately installed.
+
 This is the unreleased source contract. Published beta.1 downloads retain their original scope.
 `db->` is the common facade; `sql->` and `storage->query` remain compatible. SQLite is embedded. PostgreSQL service connections use another optional external adapter; see
 [POSTGRESQL.md](POSTGRESQL.md) and [external-service responsibilities](EXTERNAL_SERVICES.md).
@@ -31,7 +35,7 @@ main {
 The DuckDB adapter is resolved in this order (PostgreSQL uses the corresponding
 AXON_POSTGRESQL_ADAPTER/axon-db-postgresql discovery; see POSTGRESQL.md):
 
-1. Explicit `executable` in the connection dictionary, as a path or PATH command name.
+1. Explicit `executable` in the connection configuration, as a path or PATH command name.
 2. `AXON_DUCKDB_ADAPTER` environment variable when the explicit key is absent.
 3. `axon-db-duckdb` on PATH (`.exe` on Windows).
 

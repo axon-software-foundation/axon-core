@@ -184,6 +184,7 @@ AxonNode* Parser::parse_program() {
 
 AxonNode* Parser::parse_top_level() {
     try {
+        if (check(TK::IDENT) && current().value == "database") return parse_database();
         switch (current().type) {
             case TK::KW_IMPORT:    return parse_import();
             case TK::KW_FLOW:      return parse_flow();
@@ -225,18 +226,67 @@ AxonNode* Parser::parse_import() {
     return n;
 }
 
+// Database is contextual: ordinary database variables/functions remain valid elsewhere.
+AxonNode* Parser::parse_database() {
+    auto reject = [&](const std::string& message) {
+        error("DatabaseDeclarationError: " + message);
+        throw std::runtime_error(message);
+    };
+    AxonNode* n = node(AXON_NODE_DATABASE_DEF);
+    advance();
+    if (!check(TK::IDENT) || current().value.rfind("__", 0) == 0)
+        reject("expected a non-reserved declaration name");
+    n->as.database_def.name = intern(advance().value);
+    axon_kvlist_init(&n->as.database_def.entries);
+    if (!match(TK::LBRACE)) reject("expected '{' after declaration name");
+    std::set<std::string> keys;
+    while (!check(TK::RBRACE) && !at_end()) {
+        if (current().value.empty() ||
+            !(std::isalpha(static_cast<unsigned char>(current().value[0])) || current().value[0] == '_') ||
+            current().type == TK::STRING)
+            reject("expected an attribute name");
+        const std::string key = advance().value;
+        if (!keys.insert(key).second) reject("duplicate attribute '" + key + "'");
+        if (keys.size() > 64) reject("too many configuration attributes");
+        const bool assigned = match(TK::ASSIGN);
+        AxonNode* value = nullptr;
+        if (key == "driver" && check(TK::IDENT)) {
+            value = node(AXON_NODE_STRING);
+            value->as.string.value = intern(advance().value);
+        } else {
+            if (!assigned) reject("attribute '" + key + "' requires '=' (except bare driver names)");
+            if (!(check(TK::STRING) || check(TK::NUMBER) || check(TK::MINUS) ||
+                  check(TK::KW_TRUE) || check(TK::KW_FALSE) || check(TK::KW_NULL)))
+                reject("attribute '" + key + "' requires a scalar literal");
+            value = parse_unary();
+            if (value && value->type == AXON_NODE_UNARY_EXPR &&
+                (value->as.unary_expr.op != AXON_OP_NEG || !value->as.unary_expr.operand ||
+                 value->as.unary_expr.operand->type != AXON_NODE_NUMBER))
+                reject("attribute '" + key + "' requires a scalar literal");
+            if (!value || (value->type != AXON_NODE_STRING && value->type != AXON_NODE_NUMBER &&
+                value->type != AXON_NODE_BOOL && value->type != AXON_NODE_NULL && value->type != AXON_NODE_UNARY_EXPR))
+                reject("attribute '" + key + "' requires a scalar literal");
+        }
+        axon_kvlist_push(&n->as.database_def.entries, intern(key), value, _arena);
+    }
+    if (!match(TK::RBRACE)) reject("unterminated database declaration");
+    return n;
+}
+
 // ── Flow ─────────────────────────────────────────────────────
 AxonNode* Parser::parse_flow() {
     AxonNode* n = node(AXON_NODE_FLOW_DEF);
     advance(); // 'flow'
     n->as.flow_def.name = intern(expect(TK::IDENT, "flow name").value);
     axon_kvlist_init(&n->as.flow_def.entries);
+    axon_nodelist_init(&n->as.flow_def.database_refs);
     memset(&n->as.flow_def.output_config, 0, sizeof(AxonOutputConfig));
     n->as.flow_def.output_config.to_stdout = 1;
     n->as.flow_def.output_config.level     = AXON_LOG_INFO;
     n->as.flow_def.output_config.format    = AXON_OUT_STRUCTURED;
     expect(TK::LBRACE, "flow body");
     bool database_seen = false;
+    std::set<std::string> database_references;
     while (!check(TK::RBRACE) && !at_end()) {
         if (check(TK::KW_PYTHON)) { error("PythonInteropError: python blocks are not allowed directly in flow, agent or task"); parse_interop_block(); continue; }
         if (check(TK::KW_OUTPUT)) {
@@ -249,7 +299,20 @@ AxonNode* Parser::parse_flow() {
             }
             const Token property = current();
             std::string key = current().value; advance();
+            if (key == "database" && check(TK::IDENT)) {
+                if (database_seen) error("FlowDatabaseError: cannot mix database references and an alias registry");
+                const auto reference = current();
+                if (!database_references.insert(reference.value).second)
+                    error("FlowDatabaseError: duplicate database reference '" + reference.value + "'");
+                auto* ref = node(AXON_NODE_IDENTIFIER);
+                ref->as.identifier.name = intern(advance().value);
+                axon_nodelist_push(&n->as.flow_def.database_refs, ref, _arena);
+                if(check(TK::LPAREN)||check(TK::DOT)||check(TK::LBRACKET))
+                    error("FlowDatabaseError: database references must be plain declaration names");
+                continue;
+            }
             if (key == "database") {
+                if (!database_references.empty()) error("FlowDatabaseError: cannot mix database references and an alias registry");
                 if (database_seen) _errors.push_back({"FlowDatabaseError: duplicate database declaration", property.line, property.col});
                 database_seen = true;
                 if (!check(TK::ASSIGN)) error("FlowDatabaseError: database requires '=' followed by an alias registry");
@@ -301,6 +364,11 @@ AxonNode* Parser::parse_agent() {
 
 void Parser::parse_agent_body(AxonNode* agent) {
     while (!check(TK::RBRACE) && !at_end()) {
+        if (check(TK::IDENT) && current().value == "database" && peek(1).type == TK::IDENT) {
+            error("DatabaseDeclarationError: declarations are only allowed at top level");
+            parse_database();
+            continue;
+        }
         if (check(TK::KW_PYTHON)) { error("PythonInteropError: python blocks are not allowed directly in flow, agent or task"); parse_interop_block(); continue; }
         if (check(TK::KW_PROVIDER)) {
             advance();
@@ -433,6 +501,11 @@ AxonNode* Parser::parse_task() {
     axon_kvlist_init(&n->as.task_def.entries);
     expect(TK::LBRACE,"task body");
     while (!check(TK::RBRACE) && !at_end()) {
+        if (check(TK::IDENT) && current().value == "database" && peek(1).type == TK::IDENT) {
+            error("DatabaseDeclarationError: declarations are only allowed at top level");
+            parse_database();
+            continue;
+        }
         if (check(TK::KW_PYTHON)) { error("PythonInteropError: python blocks are not allowed directly in task"); parse_interop_block(); continue; }
         if (check(TK::KW_IO)) {
             n->as.task_def.io_block = parse_io_block();
@@ -462,6 +535,10 @@ AxonNode* Parser::parse_main_block() {
 
 // ── Statements ───────────────────────────────────────────────
 AxonNode* Parser::parse_statement() {
+    if (check(TK::IDENT) && current().value == "database" && peek(1).type == TK::IDENT) {
+        error("DatabaseDeclarationError: declarations are allowed only at top level");
+        return parse_database();
+    }
     switch (current().type) {
         case TK::KW_IF:     return parse_if();
         case TK::KW_FOR:    return parse_for();

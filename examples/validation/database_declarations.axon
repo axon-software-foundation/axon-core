@@ -1,0 +1,161 @@
+# No external server, model or Python package is required. Use a disposable cwd.
+import "./database_helpers/connections.axon"
+import "./database_helpers/connections.axon"
+
+# References may precede local declarations. Each flow selects its own named resources.
+flow Research {
+    debug=false
+    database Catalog
+    database ImportedCatalog
+}
+flow ExistingRegistry {
+    debug=false
+    database={"legacy":{"driver":"sqlite","database":":memory:"}}
+}
+flow Review {
+    debug=false
+    database Catalog
+    database Reporting
+    database Documents
+    database Analytics
+}
+database Catalog {
+    driver sqlite
+    database = ":memory:"
+    foreign_keys = true
+    busy_timeout = 2
+}
+database NamedCatalog {
+    driver = "sqlite"
+    database = ":memory:"
+    name = "declared-session"
+}
+database DeferredFile {
+    driver sqlite
+    database = "__axon_declaration_not_opened__/unused.sqlite"
+}
+database Reporting {
+    driver postgresql
+    database = "analytics"
+    host = "127.0.0.1"
+    port = 5432
+    user = "axon_app"
+    password_env = "AXON_DECLARATION_PASSWORD_NOT_NEEDED"
+    sslmode = "verify-full"
+    executable = "__axon_no_adapter_for_validation__"
+}
+database Documents {
+    driver mongodb
+    database = "knowledge"
+    connection_string_env = "AXON_DECLARATION_URI_NOT_NEEDED"
+    executable = "__axon_no_adapter_for_validation__"
+}
+database Analytics {
+    driver duckdb
+    database = ":memory:"
+    threads = 2
+    memory_limit = "128MB"
+    executable = "__axon_no_adapter_for_validation__"
+}
+func require_decl(ok,message) {if ok!=true {raise message}}
+func declaration_error(action) {
+    caught=false
+    try {action()} catch err {caught=err.find("DatabaseDeclarationError:")==0}
+    require_decl(caught,"Expected a catchable declaration error")
+}
+func ordinary(database) {return database}
+func independent(config,value) {
+    connection=db->connect(config)
+    try {
+        db->execute(connection,"CREATE TABLE values_local(value INTEGER)")
+        db->execute(connection,"INSERT INTO values_local VALUES(?)",[value])
+        total=db->query(connection,"SELECT sum(value) AS total FROM values_local")[0]["total"]
+        db->close(connection)
+        return total
+    } catch err {db->close(connection) raise err}
+}
+main {
+    require_decl(typeof(Catalog)=="database" and Catalog.driver=="sqlite" and Catalog.foreign_keys,"Native attributes")
+    require_decl(Reporting.port==5432 and Reporting.password_env=="AXON_DECLARATION_PASSWORD_NOT_NEEDED","External attributes")
+    for config in [Catalog,Reporting,Documents,Analytics,DeferredFile] {require_decl(db->validate(config),"Pure schema validation")}
+    caught=false
+    try {db->connection("declared-session")} catch err {caught=true}
+    require_decl(caught and file->exists("__axon_declaration_not_opened__/unused.sqlite")==false,"Declaration opened or reserved resources")
+    print("PASS DECL 01: native configurations and pure validation for all four drivers")
+
+    require_decl(Research.database.Catalog==Catalog and Review.database.Catalog==Catalog,"Flow reference identity")
+    require_decl(Research.database["Reporting"]==null and Review.database["ImportedCatalog"]==null,"Flow registry isolation")
+    require_decl(flow.database.Documents==Documents,"Active flow reference")
+    require_decl(typeof(ExistingRegistry.database.legacy)=="dict" and db->validate(ExistingRegistry.database.legacy),"Legacy registry compatibility")
+    database="ordinary variable"
+    require_decl(ordinary(database)=="ordinary variable","Contextual database identifier")
+    print("PASS DECL 02: forward references, multiple flows and legacy dictionaries")
+
+    require_decl(imported_database()==ImportedCatalog and typeof(private_database())=="database","Imported declarations and function returns")
+    parallel {left=independent(Catalog,20) right=independent(imported_database(),22)}
+    require_decl(left+right==42,"Independent sessions from shared immutable configurations")
+    print("PASS DECL 03: imports, private names and parallel independent sessions")
+
+    connection=db->connect(Research.database.Catalog)
+    sql->use(connection)
+    sql {CREATE TABLE items(value INTEGER); INSERT INTO items VALUES(42); SELECT value FROM items;}
+    require_decl(__result__[0]["value"]==42,"Raw SQL and declaration configuration compatibility")
+    db->begin(connection)
+    db->execute(connection,"INSERT INTO items VALUES(?)",[99])
+    db->rollback(connection)
+    require_decl(db->query(connection,"SELECT count(*) AS n FROM items")[0]["n"]==1,"Transaction contract changed")
+    rejected=false
+    try {db->query(connection,"SELECT ?",[Catalog])} catch err {rejected=err.find("SqlError:")==0}
+    require_decl(rejected and db->query(connection,"SELECT 42 AS n")[0]["n"]==42,"Native configuration bound as SQL data or poisoned the session")
+    db->close(connection)
+    print("PASS DECL 04: real SQLite, SQL aliases, raw SQL and rollback")
+
+    named=sql->connect(NamedCatalog)
+    require_decl(db->connection("declared-session")==named,"Explicit connection label")
+    caught=false
+    try {db->connect(NamedCatalog)} catch err {caught=true}
+    require_decl(caught,"Duplicate session label was accepted")
+    db->close(named)
+    named=db->connect(NamedCatalog)
+    db->close(named)
+    print("PASS DECL 05: declaration identity differs from connection label and lifecycle")
+
+    declaration_error(func() {Catalog=0})
+    declaration_error(func() {Catalog.database="other"})
+    copy=Catalog
+    declaration_error(func() {copy.database="other"})
+    declaration_error(func() {copy["database"]="other"})
+    nested={"config":[Catalog]}
+    declaration_error(func() {nested["config"][0]["database"]="other"})
+    declaration_error(func() {nested["config"][0].database="other"})
+    declaration_error(func() {Review.database.Catalog.database="other"})
+    copy=17
+    require_decl(copy==17 and Catalog.database==":memory:","Aliases must not mutate the declaration")
+    print("PASS DECL 06: immutable bindings and attributes through aliases and containers")
+
+    declaration_error(func() {Catalog["driver"]})
+    declaration_error(func() {Catalog.unknown})
+    declaration_error(func() {Catalog.size()})
+    declaration_error(func() {Catalog+1})
+    declaration_error(func() {-Catalog})
+    declaration_error(func() {parallel {Catalog=1 other=file->write("__axon_declaration_side_effect__","unexpected")}})
+    require_decl(file->exists("__axon_declaration_side_effect__")==false,"Rejected parallel target ran a sibling branch")
+    rejected=false
+    try {
+        python [config=Catalog] {
+            return config
+        }
+    } catch err {rejected=err.find("InteropError:")==0}
+    require_decl(rejected,"Native configurations must not cross Python interop")
+    rejected=false
+    try {json->stringify({"config":Catalog})} catch err {rejected=err.find("JsonError:")==0}
+    require_decl(rejected,"Native resources must not silently serialize as dictionaries")
+    require_decl(Catalog!=Reporting and Catalog!=null,"Declaration identity equality")
+    print("Declaration display: ",Reporting)
+    print("PASS DECL 07: explicit native type boundaries and redacted display")
+
+    legacy=json->parse('{"driver":"sqlite","database":":memory:"}')
+    require_decl(independent(legacy,42)==42 and independent(Catalog,42)==42,"Dictionary/JSON API compatibility")
+    print("PASS DECL 08: existing JSON and dictionary connection APIs remain functional")
+    print("PASS database declaration acceptance")
+}

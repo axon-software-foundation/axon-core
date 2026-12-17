@@ -48,6 +48,7 @@ private:
     AxonNode* parse_top_level();
     AxonNode* parse_import();
     AxonNode* parse_flow();
+    AxonNode* parse_database();
     AxonNode* parse_agent();
     AxonNode* parse_embedding();
     AxonNode* parse_graph();

@@ -6,6 +6,18 @@ b4a32bb40b189e422a1aa2a7e02f98187e80bc7e. Alpha.2's exact-tag
 that historical evidence does not validate changes in beta.1. Earlier patch observations below
 are explicitly historical. See BETA_SCOPE.md for the current release gates.
 
+## Native database declarations in current source
+
+`database.declarations` runs `tests/run_database_declarations.py` against the real CLI, copying the
+complete `examples/validation/database_declarations.axon` and its module helper into LF and CRLF
+source trees. It runs from an unrelated temporary working directory and rejects malformed schemas,
+name collisions, invalid flow references, misplaced declarations and private import access.
+Positive acceptance uses real SQLite, transactions, independent parallel sessions, readonly native
+attributes, explicit type boundaries and existing JSON/dictionary configuration APIs.
+`docs.examples` executes the complete examples in [DATABASE_DECLARATIONS.md](DATABASE_DECLARATIONS.md).
+External driver schemas are validated without opening services; live engine evidence remains the
+separate adapter and four-engine acceptance suites. Full baseline/platform checks remain required.
+
 ## Run the baseline
 
 From the source root on Linux or experimental macOS:

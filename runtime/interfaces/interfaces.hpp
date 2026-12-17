@@ -50,8 +50,9 @@ std::string agent_state_name(AgentState s);
 /* ─────────────────────────────────────────────────────────────
  * Value — runtime value type
  * ───────────────────────────────────────────────────────────── */
+struct DatabaseDeclaration;
 struct AxonValue {
-    enum class Kind { Null, Bool, Number, String, List, Dict, Bytes };
+    enum class Kind { Null, Bool, Number, String, List, Dict, Bytes, Database };
     Kind kind = Kind::Null;
 
     bool        b   = false;
@@ -60,6 +61,7 @@ struct AxonValue {
     std::vector<AxonValue>                        list;
     std::unordered_map<std::string, AxonValue>    dict;
     std::vector<uint8_t>                          bytes;  // Arrow / raw
+    std::shared_ptr<const DatabaseDeclaration>    declaration;
 
     static AxonValue null()               { return {}; }
     static AxonValue from(bool v)         { AxonValue x; x.kind=Kind::Bool;   x.b=v; return x; }
@@ -75,9 +77,16 @@ struct AxonValue {
             case Kind::List:   return !list.empty();
             case Kind::Dict:   return !dict.empty();
             case Kind::Bytes:  return !bytes.empty();
+            case Kind::Database: return declaration != nullptr;
         }
         return false;
     }
+};
+
+// Immutable native configuration value, distinct from a dictionary or live session.
+struct DatabaseDeclaration {
+    std::string name;
+    std::unordered_map<std::string, AxonValue> attributes;
 };
 
 /* ─────────────────────────────────────────────────────────────

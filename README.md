@@ -6,6 +6,9 @@ A C++17 language runtime for defining agents, chaining tasks and orchestrating l
 [VERSION](VERSION) is the authoritative release identifier. Passing CI does not publish a release.
 See [Releases](https://github.com/axon-software-foundation/axon-core/releases) for actual downloads.
 
+Current source also supports [native database declarations](docs/DATABASE_DECLARATIONS.md):
+immutable named configurations and per-flow references, alongside the existing dictionary/JSON API.
+
 ## Start without an LLM
 
 Save this as `hello.axon`. It runs without Ollama or other external services.

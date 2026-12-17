@@ -5,15 +5,18 @@ merged into main are different scopes. Implementation, validation and publicatio
 states. [FEATURES.md](../FEATURES.md) records evidence; historical RFC phases do not establish
 availability. [BETA_SCOPE.md](BETA_SCOPE.md) describes the published beta contract.
 
-## Next acceptance block
+## Current implementation block
 
-The shared data API now has native SQLite and separate DuckDB, PostgreSQL and MongoDB adapters.
-MongoDB replica-set transactions and collection bulk writes are implemented. Close the current
-integration milestone with [four-engine acceptance](DATA_LAYER_ACCEPTANCE.md), per-adapter/platform
-regressions and extracted-package checks. This is a tested current surface, not completion of every
-future database capability. No distributed transaction, change streams or automatic RAG is implied.
-Prepare the next beta only after selecting a commit, scope and exact candidate evidence. Additional
-model providers (OpenAI, Anthropic and Gemini) follow as a separate implementation block.
+The shared data API has native SQLite and separate DuckDB, PostgreSQL and MongoDB adapters.
+Four-engine acceptance, MongoDB replica-set transactions and bulk writes are implemented.
+Native [database declarations](DATABASE_DECLARATIONS.md) add immutable configurations and per-flow
+references while preserving dictionary/JSON APIs. This does not complete every future database capability.
+
+Next: model configuration through agent attributes, preserving provider/model declarations and
+explicit credentials, followed by separately validated OpenAI, Anthropic and Gemini integrations.
+No additional provider is established by database declarations. RAG and the objectives below follow
+through independent implementation and regression blocks. Further releases/publication are paused
+until explicitly requested; implementation does not create a version or tag.
 
 ## Agreed technical objectives
 

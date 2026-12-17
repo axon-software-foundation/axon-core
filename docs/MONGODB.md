@@ -144,6 +144,10 @@ or expose a new network listener. Unfinished document sessions are released at w
 
 ## Native values and exact BSON
 
+Native `database` configurations are not BSON document values. The codec rejects them in both
+native and canonical modes; use explicit supported data values. See
+[DATABASE_DECLARATIONS.md](DATABASE_DECLARATIONS.md) for configuration syntax.
+
 Default encoding is native. Null, bool, UTF-8 strings (including embedded NUL values), nested
 lists/dictionaries and generic binary subtype 0 map directly to Axon. Missing fields stay absent;
 use dict->has to distinguish absence from present null. typeof now correctly reports binary

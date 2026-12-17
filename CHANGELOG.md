@@ -13,6 +13,10 @@
 
 ### Added
 
+- Native top-level `database Name {...}` configurations with immutable attributes, per-flow references,
+  pure four-driver schema validation and explicit connection opening; legacy dictionary/JSON APIs remain supported.
+  Real SQLite and LF/CRLF negative-contract acceptance protect compatibility and native type boundaries.
+
 - Four-engine Axon acceptance combines native SQLite, external DuckDB, PostgreSQL and MongoDB:
   parallel reads, local joins, explicit exact values, compact context, partial-write reconciliation
   and cleanup. Owned authenticated TLS fixtures and extracted-core acceptance preserve service boundaries.

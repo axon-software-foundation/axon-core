@@ -114,6 +114,7 @@ typedef enum {
     AXON_NODE_FUNC_DEF,       // func name(params) { body }
     AXON_NODE_ANON_FUNC,      // func(params) { } or (params) => expr
 
+    AXON_NODE_DATABASE_DEF,   /* contextual top-level database Name { attributes } */
     AXON_NODE_COUNT   /* sentinel */
 } AxonNodeType;
 
@@ -281,7 +282,13 @@ struct AxonNode {
             const char*     name;
             AxonKVList      entries;
             AxonOutputConfig output_config;
+            AxonNodeList     database_refs;
         } flow_def;
+
+        struct {
+            const char* name;
+            AxonKVList entries;
+        } database_def;
 
         /* AGENT_DEF */
         struct {
