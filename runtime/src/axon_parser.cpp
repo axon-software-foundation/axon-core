@@ -280,6 +280,7 @@ AxonNode* Parser::parse_flow() {
     n->as.flow_def.name = intern(expect(TK::IDENT, "flow name").value);
     axon_kvlist_init(&n->as.flow_def.entries);
     axon_nodelist_init(&n->as.flow_def.database_refs);
+    axon_nodelist_init(&n->as.flow_def.embedding_refs);
     memset(&n->as.flow_def.output_config, 0, sizeof(AxonOutputConfig));
     n->as.flow_def.output_config.to_stdout = 1;
     n->as.flow_def.output_config.level     = AXON_LOG_INFO;
@@ -287,6 +288,7 @@ AxonNode* Parser::parse_flow() {
     expect(TK::LBRACE, "flow body");
     bool database_seen = false;
     std::set<std::string> database_references;
+    std::set<std::string> embedding_references;
     while (!check(TK::RBRACE) && !at_end()) {
         if (check(TK::KW_PYTHON)) { error("PythonInteropError: python blocks are not allowed directly in flow, agent or task"); parse_interop_block(); continue; }
         if (check(TK::KW_OUTPUT)) {
@@ -299,6 +301,15 @@ AxonNode* Parser::parse_flow() {
             }
             const Token property = current();
             std::string key = current().value; advance();
+            if(key=="embedding") {
+                if(!check(TK::IDENT)) {error("EmbeddingError: flow embedding requires a profile name");throw std::runtime_error("invalid embedding reference");}
+                const auto name=advance().value;
+                if(!embedding_references.insert(name).second) error("EmbeddingError: duplicate flow embedding reference");
+                auto* ref=node(AXON_NODE_IDENTIFIER);ref->as.identifier.name=intern(name);
+                axon_nodelist_push(&n->as.flow_def.embedding_refs,ref,_arena);
+                if(check(TK::LPAREN)||check(TK::DOT)||check(TK::LBRACKET)||check(TK::LBRACE)) error("EmbeddingError: flow references must be plain profile names");
+                continue;
+            }
             if (key == "database" && check(TK::IDENT)) {
                 if (database_seen) error("FlowDatabaseError: cannot mix database references and an alias registry");
                 const auto reference = current();
@@ -364,6 +375,9 @@ AxonNode* Parser::parse_agent() {
 
 void Parser::parse_agent_body(AxonNode* agent) {
     while (!check(TK::RBRACE) && !at_end()) {
+        if(check(TK::KW_EMBEDDING) && peek(1).type!=TK::ASSIGN) {
+            error("EmbeddingError: profiles are declared only at top level");parse_embedding();continue;
+        }
         if (check(TK::IDENT) && current().value == "database" && peek(1).type == TK::IDENT) {
             error("DatabaseDeclarationError: declarations are only allowed at top level");
             parse_database();
@@ -505,6 +519,9 @@ AxonNode* Parser::parse_task() {
     axon_kvlist_init(&n->as.task_def.entries);
     expect(TK::LBRACE,"task body");
     while (!check(TK::RBRACE) && !at_end()) {
+        if(check(TK::KW_EMBEDDING) && peek(1).type!=TK::ASSIGN) {
+            error("EmbeddingError: profiles are declared only at top level");parse_embedding();continue;
+        }
         if (check(TK::IDENT) && current().value == "database" && peek(1).type == TK::IDENT) {
             error("DatabaseDeclarationError: declarations are only allowed at top level");
             parse_database();
@@ -539,6 +556,9 @@ AxonNode* Parser::parse_main_block() {
 
 // ── Statements ───────────────────────────────────────────────
 AxonNode* Parser::parse_statement() {
+    if(check(TK::KW_EMBEDDING) && peek(1).type!=TK::ARROW) {
+        error("EmbeddingError: profiles are declared only at top level");return parse_embedding();
+    }
     if (check(TK::IDENT) && current().value == "database" && peek(1).type == TK::IDENT) {
         error("DatabaseDeclarationError: declarations are allowed only at top level");
         return parse_database();
@@ -946,12 +966,31 @@ AxonNode* Parser::parse_role() {
 
 // ── Embedding ─────────────────────────────────────────────────
 AxonNode* Parser::parse_embedding() {
-    AxonNode* n = node(AXON_NODE_EMBEDDING_DEF);
-    advance(); // 'embedding'
-    n->as.embedding_def.name = intern(expect(TK::IDENT,"embedding name").value);
-    axon_kvlist_init(&n->as.embedding_def.entries);
-    expect(TK::LBRACE,"embedding body");
-    parse_kv_block(&n->as.embedding_def.entries);
+    auto reject=[&](const std::string& text) {error("EmbeddingError: "+text);throw std::runtime_error(text);};
+    AxonNode* n=node(AXON_NODE_EMBEDDING_DEF);advance();
+    if(!check(TK::IDENT)||current().value.rfind("__",0)==0) reject("expected a non-reserved profile name");
+    n->as.embedding_def.name=intern(advance().value);axon_kvlist_init(&n->as.embedding_def.entries);
+    if(!match(TK::LBRACE)) reject("expected profile body");
+    std::set<std::string> keys;
+    while(!check(TK::RBRACE)&&!at_end()) {
+        if(current().value.empty() || current().type==TK::STRING ||
+           !(std::isalpha(static_cast<unsigned char>(current().value[0]))||current().value[0]=='_')) reject("expected attribute name");
+        const std::string key=advance().value;
+        if(!keys.insert(key).second) reject("duplicate profile attribute");
+        if(keys.size()>64) reject("too many profile attributes");
+        const bool assigned=match(TK::ASSIGN);AxonNode* value=nullptr;
+        if((key=="provider"||key=="model") && (check(TK::MODEL_IDENT)||check(TK::IDENT))) {
+            value=node(AXON_NODE_STRING);value->as.string.value=intern(advance().value);
+        } else {
+            if(!assigned) reject("attribute requires '='");
+            if(!(check(TK::STRING)||check(TK::NUMBER)||check(TK::MINUS)||check(TK::KW_TRUE)||check(TK::KW_FALSE)||check(TK::KW_NULL))) reject("attributes must be scalar literals");
+            value=parse_unary();
+            if(!value || (value->type!=AXON_NODE_STRING && value->type!=AXON_NODE_NUMBER && value->type!=AXON_NODE_BOOL && value->type!=AXON_NODE_NULL &&
+               !(value->type==AXON_NODE_UNARY_EXPR&&value->as.unary_expr.op==AXON_OP_NEG&&value->as.unary_expr.operand&&value->as.unary_expr.operand->type==AXON_NODE_NUMBER))) reject("attributes must be scalar literals");
+        }
+        axon_kvlist_push(&n->as.embedding_def.entries,intern(key),value,_arena);
+    }
+    if(!match(TK::RBRACE)) reject("unterminated profile");
     return n;
 }
 

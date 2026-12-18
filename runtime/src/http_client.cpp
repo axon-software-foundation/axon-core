@@ -23,7 +23,7 @@ std::string trim(std::string text) {
 }
 // Kept private to HTTP: do not silently change the legacy json->parse contract.
 class JsonReader {
-    const std::string& text; size_t pos=0;
+    const std::string& text; size_t pos=0; size_t max_values=0,values=0;
     void ws() { while(pos<text.size() && (text[pos]==' '||text[pos]=='\t'||text[pos]=='\r'||text[pos]=='\n')) ++pos; }
     char peek() const { return pos<text.size()?text[pos]:'\0'; }
     void take(char c) { if(peek()!=c) fail("invalid JSON"); ++pos; }
@@ -89,6 +89,7 @@ class JsonReader {
         fail("unterminated JSON string");
     }
     Value value(unsigned depth) {
+        if(max_values && ++values>max_values) fail("JSON value budget exceeded");
         if(depth>128) fail("JSON nesting limit exceeded");
         ws(); char c=peek();
         if(c=='"') return Value::from(string());
@@ -101,7 +102,10 @@ class JsonReader {
                 ws();std::string key;
                 if(object) { key=string();ws();take(':'); }
                 Value item=value(depth+1);
-                if(object) out.dict[key]=std::move(item);else out.list.push_back(std::move(item));
+                if(object) {
+                    if(max_values && out.dict.count(key)) fail("duplicate JSON key");
+                    out.dict[key]=std::move(item);
+                } else out.list.push_back(std::move(item));
                 ws();if(peek()==close) {++pos;return out;}take(',');
             }
         }
@@ -123,7 +127,7 @@ class JsonReader {
         catch(const std::out_of_range&) {fail("JSON number out of range");}
     }
 public:
-    explicit JsonReader(const std::string& input):text(input) {}
+    explicit JsonReader(const std::string& input,size_t limit=0):text(input),max_values(limit) {}
     Value parse() {Value result=value(0);ws();if(pos!=text.size()) fail("trailing JSON content");return result;}
 };
 struct GlobalCurl {
@@ -318,5 +322,9 @@ AxonValue http_module_call(const std::string& name,const std::vector<AxonValue>&
     if(name!="json") return response;
     if(!response.dict.at("ok").b) fail("HTTP "+std::to_string(static_cast<int>(response.dict.at("status").n))+" in json(url)");
     return JsonReader(response.dict.at("body").s).parse();
+}
+AxonValue http_parse_json_bounded(const std::string& body,size_t max_values) {
+    if(max_values==0) fail("a positive JSON value budget is required");
+    return JsonReader(body,max_values).parse();
 }
 } // namespace axon

@@ -1,5 +1,9 @@
 # Context, embeddings and RAG: implementation audit
 
+Historical audit: findings below describe the pinned baseline, not the latest named-client API.
+[EMBEDDING_CLIENTS.md](EMBEDDING_CLIENTS.md) records the subsequent implementation and its preserved
+legacy boundary. In the updated proposal, the user-facing resource word is `collection`.
+
 Audit baseline: `7702582939f33241b0a69142c37ad0d0c31aec3d` (main, database declarations PR #39).
 The provider-attribute delivery is open as PR #40 at the time of this audit; do not overwrite it
 or treat it as merged evidence. The user separately reported successful real OpenAI generation

@@ -1,0 +1,13 @@
+embedding Imported {
+    provider ollama
+    model fixture-embedding
+    base_url_env="AXON_TEST_EMBED_URL"
+    dimensions=2
+}
+embedding _Private {
+    provider="ollama"
+    model="fixture-embedding"
+    endpoint="http://localhost:11434"
+    dim=2
+}
+func private_embedding_profile() {return _Private}

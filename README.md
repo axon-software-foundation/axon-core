@@ -164,3 +164,11 @@ by Axon. See [MONGODB.md](docs/MONGODB.md) for exact scope and acceptance and
 [MONGODB_TRANSACTIONS.md](docs/MONGODB_TRANSACTIONS.md) for replica-set requirements and full builds.
 Collection-level bulk writes are implemented in adapter >=0.3.0; see [MONGODB_BULK.md](docs/MONGODB_BULK.md).
 Change streams remain separate work; published beta.1 assets are unchanged.
+
+
+## Named embedding clients
+
+Immutable top-level `embedding Name { ... }` profiles support explicit `embedding->open` and
+`embedding->encode` with operator-managed Ollama, strict batch validation and per-client budgets.
+Declarations and opening perform no service I/O. Flow references select profiles; `collection` and
+`context` execution remain proposed. See [docs/EMBEDDING_CLIENTS.md](docs/EMBEDDING_CLIENTS.md) for the complete contract, examples and legacy compatibility.

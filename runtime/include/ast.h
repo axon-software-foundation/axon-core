@@ -283,6 +283,7 @@ struct AxonNode {
             AxonKVList      entries;
             AxonOutputConfig output_config;
             AxonNodeList     database_refs;
+            AxonNodeList     embedding_refs;
         } flow_def;
 
         struct {

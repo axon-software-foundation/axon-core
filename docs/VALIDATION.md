@@ -6,6 +6,18 @@ b4a32bb40b189e422a1aa2a7e02f98187e80bc7e. Alpha.2's exact-tag
 that historical evidence does not validate changes in beta.1. Earlier patch observations below
 are explicitly historical. See BETA_SCOPE.md for the current release gates.
 
+## Named embedding clients in current source
+
+`embedding.clients` validates LF/CRLF Axon programs through isolated real HTTP fixtures, schema/import/
+flow/readonly contracts, bounded parallel callers, deferred environment lookup, strict vector errors,
+no retries/redirects, timeout recovery, parent expiration and valid legacy semantic index compatibility.
+`embedding.transport` verifies real trusted/untrusted TLS, hostname rejection, auth headers, host
+cancellation, close cancellation, queued parent deadlines and runtime/owner isolation. Synthetic vectors
+are test-only protocol data, not model quality evidence. `docs.examples` executes the service-free
+reference. Live Ollama requires the separate example; do not report it as run from these fixtures.
+See [EMBEDDING_CLIENTS.md](EMBEDDING_CLIENTS.md). Adapter source builds are checked against the extended native value type; the external database wire
+protocol is unchanged. MongoDB codec tests reject both embedding resource types as BSON data.
+
 ## Native database declarations in current source
 
 `database.declarations` runs `tests/run_database_declarations.py` against the real CLI, copying the

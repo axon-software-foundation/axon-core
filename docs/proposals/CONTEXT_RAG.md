@@ -1,9 +1,11 @@
-# Proposal: explicit context, embedding clients and local corpora
+# Proposal: explicit context, embedding clients and local collections
 
-**Status: draft for review. None of the new syntax/API examples below is implemented by this delivery.**
-The [source audit](../CONTEXT_RAG_AUDIT.md) distinguishes existing behavior and implementation gaps.
-The executable current-language example is separate; do not copy these proposal blocks into a program
-and expect them to run. No parser keyword, module, runtime type or old API changes in this proposal.
+**Status: partially implemented design. Named embedding clients are now implemented; see
+[EMBEDDING_CLIENTS.md](../EMBEDDING_CLIENTS.md) for executable API contracts.**
+`collection`, `context`, document ingestion, retrieval and evidence assembly below remain proposals.
+Mixed examples in this document are not executable end-to-end. The [source audit](../CONTEXT_RAG_AUDIT.md)
+records the historical baseline. The agreed contextual declaration words are `collection` and `context`;
+ordinary variables with those names must continue to work when these features are implemented.
 
 ## Design goals and boundaries
 
@@ -12,16 +14,16 @@ to an explicitly invoked generation agent. Configuration uses named declarations
 than configuration dictionaries. Document metadata and result data may still use ordinary Axon
 lists/dictionaries so they remain interoperable with JSON, SQL and Python.
 
-Keep four concerns separate: document extraction/chunking, embedding clients, corpus/index lifecycle,
-and evidence assembly. A corpus is not conversation memory, a generation agent is not an embedding
+Keep four concerns separate: document extraction/chunking, embedding clients, collection/index lifecycle,
+and evidence assembly. A collection is not conversation memory, a generation agent is not an embedding
 provider and retrieving evidence does not prove the generated answer is correct. Support several
-profiles/corpora/policies per flow without replacing one global semantic singleton.
+profiles/collections/policies per flow without replacing one global semantic singleton.
 
 ## Proposed declarations
 
 These proposed declarations create immutable configuration values, not connections, files or API calls.
 Local declaration forward references, import privacy, duplicate/conflicting names and per-flow resource
-selection should follow the established database declaration contract. `corpus` and `context` would be
+selection should follow the established database declaration contract. `collection` and `context` would be
 contextual declaration words; ordinary variables/parameters such as `context` in main/functions must
 remain valid. This is not a proposal for general-purpose classes/structs.
 
@@ -39,7 +41,7 @@ embedding LocalText {
     max_response_bytes = 4194304
     max_in_flight = 2
 }
-corpus TechnicalDocs {
+collection TechnicalDocs {
     embedding LocalText
     path = "data/technical-docs"
     metric = "cosine"
@@ -50,7 +52,7 @@ corpus TechnicalDocs {
     max_chunks = 100000
 }
 context Grounded {
-    corpus TechnicalDocs
+    collection TechnicalDocs
     top_k = 5
     max_candidates = 64
     max_bytes = 12000
@@ -58,7 +60,7 @@ context Grounded {
     on_empty = "return_empty"
 }
 flow Research {
-    corpus TechnicalDocs
+    collection TechnicalDocs
     context Grounded
 }
 ```
@@ -85,7 +87,7 @@ listed as explicit compatibility changes with regression cases before implementa
 ## Proposed explicit lifecycle
 
 ```axon
-# PROPOSED ONLY — combine with the declarations above; new modules are not implemented.
+# PROPOSED ONLY — combine with the declarations above; collection/context modules are not implemented.
 agent ResearchAgent {
     provider ollama
     model llama3.2
@@ -98,16 +100,16 @@ main {
     client = embedding->open(LocalText)
     store = null
     try {
-        # create is exclusive: an existing corpus path is an error.
-        store = corpus->create(TechnicalDocs, client)
+        # create is exclusive: an existing collection path is an error.
+        store = collection->create(TechnicalDocs, client)
         document = document->read("manual.txt")
-        receipt = corpus->upsert(store, "manual", document)
-        if receipt.search_ready == false {raise "Corpus generation requires recovery"}
-        corpus->close(store)
+        receipt = collection->upsert(store, "manual", document)
+        if receipt.search_ready == false {raise "Collection generation requires recovery"}
+        collection->close(store)
         store = null
-        store = corpus->open(TechnicalDocs, client)
+        store = collection->open(TechnicalDocs, client)
         question = "How are database services configured?"
-        hits = corpus->search(store, question, Grounded)
+        hits = collection->search(store, question, Grounded)
         packet = context->build(Grounded, hits)
         if packet.state == "ready" {
             # The evidence budget does not include this question/prompt overhead.
@@ -115,10 +117,10 @@ main {
             print(answer)
             print(packet.sources)
         } else {print("No supporting evidence was retrieved.")}
-        corpus->close(store)
+        collection->close(store)
         embedding->close(client)
     } catch err {
-        if store != null {corpus->close(store)}
+        if store != null {collection->close(store)}
         embedding->close(client)
         raise err
     }
@@ -128,12 +130,12 @@ main {
 `embedding->open` creates an owned client handle and validates configuration. Environment credentials
 and actual service requests follow the explicit request boundary; opening need not prove live
 availability. `embedding->close` releases/cancels resources owned by that client. An unavailable
-embedding service must not erase an existing corpus. Shared client limits constrain all its callers.
+embedding service must not erase an existing collection. Shared client limits constrain all its callers.
 
-`corpus->create` creates a new corpus exclusively. `corpus->open` requires an existing compatible
+`collection->create` creates a new collection exclusively. `collection->open` requires an existing compatible
 manifest and does not silently create, overwrite, re-embed or migrate it. Reopening can validate local
 state without requiring the service to be online; semantic queries/updates that need embeddings still
-require the service. `corpus->close` releases the handle; owned cleanup at branch/runtime shutdown
+require the service. `collection->close` releases the handle; owned cleanup at branch/runtime shutdown
 must be specified and tested, including unfinished work. Configuration is shareable; a live handle
 has explicit ownership and synchronization, not implied global sharing.
 
@@ -149,12 +151,12 @@ use-after-close, ownership violations and idempotent cleanup need dedicated acce
 | `embedding->open(profile)`, `close(client)` | Explicit owned client lifecycle. |
 | `embedding->encode(client, texts)` | Ordered bounded list of strings to an equally sized validated vector batch plus known provider usage/profile identity. No silent truncation or component skipping. |
 | `document->read(path)` | Bounded local extraction to document records, extraction status, genuine locators and source hash. No implicit website fetch, scraping, OCR or embedding call. |
-| `document->chunk(document, corpus_profile)` | Deterministic bounded UTF-8 chunks with real provenance; no embedding/model request. |
-| `corpus->create(profile, client)`, `open(profile, client)`, `close(store)` | Explicit local lifecycle and profile compatibility checks. |
-| `corpus->upsert(store, document_id, document)` | Idempotency by explicit identity/content/strategy fingerprint; replacement receipt and generation readiness. It chunks and encodes explicitly as part of this requested operation. |
-| `corpus->remove(store, document_id)` | Removes document/chunks/vectors from the canonical generation; explicit receipt, no hidden provider call. |
-| `corpus->search(store, query, context_profile[, metadata_filter])` | One explicit query embedding and bounded retrieval; result set reports metric/profile/generation and candidate exhaustion. |
-| `corpus->status(store)` | Counts, committed generation, index readiness and compatibility; no provider probe implied. |
+| `document->chunk(document, collection_profile)` | Deterministic bounded UTF-8 chunks with real provenance; no embedding/model request. |
+| `collection->create(profile, client)`, `open(profile, client)`, `close(store)` | Explicit local lifecycle and profile compatibility checks. |
+| `collection->upsert(store, document_id, document)` | Idempotency by explicit identity/content/strategy fingerprint; replacement receipt and generation readiness. It chunks and encodes explicitly as part of this requested operation. |
+| `collection->remove(store, document_id)` | Removes document/chunks/vectors from the canonical generation; explicit receipt, no hidden provider call. |
+| `collection->search(store, query, context_profile[, metadata_filter])` | One explicit query embedding and bounded retrieval; result set reports metric/profile/generation and candidate exhaustion. |
+| `collection->status(store)` | Counts, committed generation, index readiness and compatibility; no provider probe implied. |
 | `context->build(context_profile, result_set)` | Local deduplication, provenance rendering and exact evidence-byte limit, with explicit omissions/empty state. No model invocation. |
 
 Names/arity are a proposed contract to review, not a promise that every operation ships in one patch.
@@ -166,12 +168,12 @@ documented capability set and reject unsupported operations.
 
 - First backend: external Ollama `/api/embed` through the existing bounded HTTP transport; reuse the
   provider-attribute delivery after it is merged. Registry/capability design leaves future embedding
-  providers independent from generation providers and from corpus storage engines.
+  providers independent from generation providers and from collection storage engines.
 - Validate exactly one returned vector per input, correct ordering, finite float values, dimensions,
   numeric conversion bounds and nonzero norm before normalization. Never pad, truncate or drop
   invalid vector components to make dimensions match. Empty input/provider error,
   malformed JSON, response truncation and wrong vector shapes are failures, not missing evidence.
-- A corpus fingerprint includes provider, model ID, verified revision/digest where available,
+- A collection fingerprint includes provider, model ID, verified revision/digest where available,
   dimension, metric, normalization and extraction/chunk-strategy versions. Endpoint routing alone
   neither proves nor replaces model identity.
 - Aliased model IDs can change without changing dimension. When the service cannot verify a revision,
@@ -223,7 +225,7 @@ local transaction. Never serve a stale graph as if it represented the new commit
 Reopen/recovery and status must allow explicit reconciliation after a crash or uncertain write result.
 
 Keep provider I/O outside shared index locks. Bound per-client in-flight batches, serialize mutations
-per corpus and give readers consistent generation views. Define behavior when the corpus changes
+per collection and give readers consistent generation views. Define behavior when the collection changes
 while an embedding batch is in flight. Cross-process locks, same-path handles, stale writers,
 branch cleanup and cancellation during publication are acceptance gates, not assumed guarantees.
 No cross-engine/distributed transaction is implied.
@@ -238,7 +240,7 @@ tie handling and a deterministic final ordering should be specified separately.
 Metadata filtering must not be silently applied only to an insufficient initial top-k. Use eligible
 IDs or bounded candidate expansion. Expose `candidate_budget`/filter exhaustion and whether the
 requested result count was satisfied. An empty approximate result means no evidence was retrieved
-under that policy; it does not prove the corpus contains no relevant facts.
+under that policy; it does not prove the collection contains no relevant facts.
 
 Proposed hit fields: `{document_id, chunk_id, text, source, locator, score, metric, generation}`.
 Proposed context packet: `{state, text, sources, usage, omitted}`. Sources reference only selected
@@ -262,7 +264,7 @@ Never silently turn bytes/characters/heuristics into an exact-token guarantee.
 
 ## Error and compatibility contract
 
-Proposed catchable prefixes: `EmbeddingError:`, `CorpusError:`, `ContextError:`. Preserve inherited
+Proposed catchable prefixes: `EmbeddingError:`, `CollectionError:`, `ContextError:`. Preserve inherited
 `TimeoutError:`/`CancelledError:`. Distinguish provider failure, invalid vector, profile mismatch,
 corrupt/unsupported storage, resource ownership, candidate exhaustion and no-evidence policy.
 Do not introduce structured exception objects before the language supports them; stable prefixes
@@ -281,11 +283,11 @@ Do not reinterpret old transformed L2 scores as new cosine scores or overwrite o
 
 | Delivery | Concrete scope | Required evidence |
 | --- | --- | --- |
-| Next: named embedding clients | Pure profile schema, named references, opaque handles, external Ollama, shared HTTP, strict vector batches and bounded cancellation. No corpus mutation yet. | LF/CRLF `.axon`, malformed vectors/status/shape/count cases, dimensions, finite/norm checks, deferred credentials, TLS, independent clients/concurrency and optional live Ollama. |
+| Implemented: named embedding clients | Pure profile schema, named references, opaque handles, external Ollama, shared HTTP, strict vector batches and bounded cancellation. No collection mutation yet. | LF/CRLF `.axon`, malformed vectors/status/shape/count cases, dimensions, finite/norm checks, deferred credentials, TLS, independent clients/concurrency and optional live Ollama. |
 | Structured ingestion | Bounded document records, hashes/locators and deterministic UTF-8 chunking; no LLM needed. | Multilingual text/line endings, empty/no-text cases, overlap bounds, stable IDs, source mapping, limits and reader-specific fixtures. |
-| Corpus/index lifecycle | Canonical store, profile identity, HNSW cache, explicit create/open/upsert/remove, generation readiness and recovery. | Real persistence/reopen, replacement/dedup, mismatch rejection, truncation/corruption/version bounds, failed write preservation, cancellation and concurrent owners. |
+| Collection/index lifecycle | Canonical store, profile identity, HNSW cache, explicit create/open/upsert/remove, generation readiness and recovery. | Real persistence/reopen, replacement/dedup, mismatch rejection, truncation/corruption/version bounds, failed write preservation, cancellation and concurrent owners. |
 | Retrieval and context | Filters/candidate limits, metric-aware hits, citation assembly, byte budgets and no-evidence policy. | Deterministic algorithm fixtures, filter exhaustion, conflicting evidence, whole-chunk budgets, source alignment and explicit unknown token counts. |
-| End-to-end RAG | Real documents -> embedding service -> reopened corpus -> retrieved evidence -> selected generation agent. | Separate live embedding and live generation acceptance, labelled retrieval evaluation, no-evidence cases and reproducible request/usage comparisons. |
+| End-to-end RAG | Real documents -> embedding service -> reopened collection -> retrieved evidence -> selected generation agent. | Separate live embedding and live generation acceptance, labelled retrieval evaluation, no-evidence cases and reproducible request/usage comparisons. |
 
 Every implementation retains previous data/interoperability/provider behavior and strict warning builds.
 An exact score/vector fixture tests algorithms; it is not evidence of a real embedding model's quality.
@@ -295,10 +297,10 @@ quality constraints before claiming token savings or superiority to other tools.
 
 ## Review decisions proposed here
 
-- Keep `embedding`, add contextual `corpus` and `context` declarations rather than embedding configuration
+- Keep `embedding`, add contextual `collection` and `context` declarations rather than embedding configuration
   dictionaries inside each agent/task. Flows select several named resources; executable code opens them.
 - Start with external Ollama embedding clients; generation provider choice stays independent.
-- Reuse embedded SQLite for canonical local corpus records and HNSW only as a rebuildable cache.
+- Reuse embedded SQLite for canonical local collection records and HNSW only as a rebuildable cache.
 - Start with exact byte budgets; tokenizer-backed budgets are a separate capability.
 - Preserve legacy APIs/files until an explicit tested migration is agreed. This stage creates no release.
 

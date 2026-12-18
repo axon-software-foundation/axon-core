@@ -1,0 +1,34 @@
+# Runs without Ollama, network access, model weights or credentials.
+embedding LocalText {
+    provider ollama
+    model nomic-embed-text
+    base_url = "http://localhost:11434"
+    dimensions = 768
+    max_in_flight = 2
+}
+embedding Deferred {
+    provider ollama
+    model nomic-embed-text
+    base_url_env = "AXON_EMBEDDING_URL"
+    api_key_env = "AXON_EMBEDDING_KEY"
+    dimensions = 768
+}
+flow Research {
+    debug = false
+    embedding LocalText
+    embedding Deferred
+}
+func check_profile(ok) {if ok!=true {raise "Embedding profile acceptance failed"}}
+main {
+    check_profile(typeof(LocalText)=="embedding")
+    check_profile(Research.embedding.LocalText==LocalText)
+    check_profile(embedding->validate(Deferred))
+    client=embedding->open(Research.embedding.LocalText)
+    deferred=embedding->open(Deferred)
+    check_profile(embedding->is_open(client) and embedding->is_open(deferred))
+    print(embedding->info(client))
+    embedding->close(deferred)
+    embedding->close(client)
+    check_profile(embedding->is_open(client)==false)
+    print("PASS embedding profiles without external resources")
+}

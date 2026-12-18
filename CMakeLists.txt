@@ -317,6 +317,11 @@ if(BUILD_TESTING)
     add_executable(axon_test_http tests/test_http.cpp runtime/src/document_io.cpp)
     target_link_libraries(axon_test_http PRIVATE axon_core axon_http OpenSSL::SSL OpenSSL::Crypto)
     target_compile_definitions(axon_test_http PRIVATE AXON_HTTP_TEST_TLS)
+    add_executable(axon_test_embedding tests/test_embedding_client.cpp runtime/src/document_io.cpp)
+    target_link_libraries(axon_test_embedding PRIVATE axon_core axon_http OpenSSL::SSL OpenSSL::Crypto)
+    target_compile_definitions(axon_test_embedding PRIVATE AXON_HTTP_TEST_TLS)
+    add_test(NAME embedding.transport COMMAND axon_test_embedding)
+    set_tests_properties(embedding.transport PROPERTIES TIMEOUT 40)
     add_executable(axon_test_model_tls tests/test_model_tls.cpp runtime/src/document_io.cpp)
     target_link_libraries(axon_test_model_tls PRIVATE axon_core axon_http OpenSSL::SSL OpenSSL::Crypto)
     target_compile_definitions(axon_test_model_tls PRIVATE AXON_HTTP_TEST_TLS)
@@ -329,6 +334,9 @@ if(BUILD_TESTING)
         "-DWORK_ROOT=${CMAKE_CURRENT_BINARY_DIR}/pdf-regression"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_pdf_progress.cmake")
     set_tests_properties(pdf.progress PROPERTIES TIMEOUT 50)
+    add_test(NAME embedding.clients COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_embedding_clients.py" --axon $<TARGET_FILE:axon>)
+    set_tests_properties(embedding.clients PROPERTIES TIMEOUT 120)
     add_executable(axon_test_provider tests/test_provider.cpp runtime/src/document_io.cpp)
     target_link_libraries(axon_test_provider PRIVATE axon_core axon_http)
     add_test(NAME provider.transport COMMAND axon_test_provider)
@@ -346,7 +354,7 @@ if(BUILD_TESTING)
     foreach(case_name suites missing_suite failing_suite smoke flows
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
-            uncaught_raise function_raise caught_raise division_zero logical_short_circuit dictionary_presence dictionary_argument_error native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status
+            uncaught_raise function_raise caught_raise division_zero logical_short_circuit dictionary_presence dictionary_argument_error native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status embedding_profiles
             task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors postgresql_config mongodb_config)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}

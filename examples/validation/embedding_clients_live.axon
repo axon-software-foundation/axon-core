@@ -1,0 +1,34 @@
+# Requires an operator-managed Ollama service and nomic-embed-text model.
+# This program explicitly sends the strings below to that service.
+embedding LocalText {
+    provider ollama
+    model nomic-embed-text
+    base_url = "http://localhost:11434"
+    dimensions = 768
+    request_timeout = 120
+    max_batch_items = 8
+    max_in_flight = 2
+}
+flow Research {debug=false embedding LocalText}
+func check_live(ok) {if ok!=true {raise "Live embedding acceptance failed"}}
+main {
+    client=embedding->open(Research.embedding.LocalText)
+    try {
+        batch=embedding->encode(client,["Axon prepares evidence locally.","Los agentes reciben contexto seleccionado."])
+        check_live(batch["count"]==2 and batch["dimensions"]==768)
+        check_live(batch["vectors"][0].length()==768 and batch["vectors"][1].length()==768)
+        print("Vectors: ",batch["count"],"; dimensions: ",batch["dimensions"])
+        print("Identity: ",batch["identity"])
+        print("Provider-reported usage: ",batch["usage"])
+        parallel {
+            first=embedding->encode(client,["Native data processing"])
+            second=embedding->encode(client,["Explicit model invocation"])
+        }
+        check_live(first["count"]==1 and second["count"]==1)
+        embedding->close(client)
+        print("PASS live Ollama embedding batches and parallel requests")
+    } catch err {
+        embedding->close(client)
+        raise err
+    }
+}

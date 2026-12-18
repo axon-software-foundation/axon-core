@@ -427,3 +427,11 @@ main {
     print("Configuration validated; connect explicitly after provisioning the service")
 }
 ```
+
+
+## Named embedding clients
+
+Immutable top-level `embedding Name { ... }` profiles support explicit `embedding->open` and
+`embedding->encode` with operator-managed Ollama, strict batch validation and per-client budgets.
+Declarations and opening perform no service I/O. Flow references select profiles; `collection` and
+`context` execution remain proposed. See [EMBEDDING_CLIENTS.md](EMBEDDING_CLIENTS.md) for the complete contract, examples and legacy compatibility.
