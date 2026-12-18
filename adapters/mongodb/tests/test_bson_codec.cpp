@@ -34,6 +34,13 @@ int main() {
     resource_document.dict["resource"] = declaration;
     rejects([&] { to_bson(resource_document, false); });
     rejects([&] { to_bson(resource_document, true); });
+    for (auto kind : {V::Kind::Embedding, V::Kind::EmbeddingClient}) {
+      V resource;
+      resource.kind = kind;
+      resource_document.dict["resource"] = resource;
+      rejects([&] { to_bson(resource_document, false); });
+      rejects([&] { to_bson(resource_document, true); });
+    }
     auto encoded = to_bson(data, false);
     auto decoded = from_bson(encoded.get(), false);
     require(decoded.dict.at("bytes").bytes == bytes.bytes);

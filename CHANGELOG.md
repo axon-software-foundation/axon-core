@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Add immutable named embedding profiles and explicit `embedding->validate/open/encode/info/is_open/close`.
+  Ollama batches use shared HTTP(S), strict finite float32/dimension/count validation, deferred secrets,
+  bounded admission/deadlines and owner cleanup; existing valid legacy semantic calls remain separate.
+  Add real loopback/TLS regressions, pure/live Axon examples and the embedding client reference.
+  Rename the proposed RAG resource to `collection`; collection/context execution remains pending.
+
 ### Fixed
 
 - Linux Docker candidate resolves its digest-pinned Ubuntu 24.04 base from ECR Public instead of

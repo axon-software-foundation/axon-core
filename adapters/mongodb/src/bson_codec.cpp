@@ -9,7 +9,7 @@ void validate(const V &v, unsigned depth, bool canonical,
               const std::string &parent = "") {
   if (depth > 20)
     fail("document nesting exceeds 20 levels");
-  if (v.kind == V::Kind::Database)
+  if (v.kind == V::Kind::Database || v.kind == V::Kind::Embedding || v.kind == V::Kind::EmbeddingClient)
     fail("database declarations are configuration, not BSON document values");
   if (v.kind == V::Kind::Number &&
       (!std::isfinite(v.n) || (canonical && parent != "$timestamp" &&
@@ -53,6 +53,8 @@ void append(bson_t *out, const std::string &key, const V &v) {
   const int len = static_cast<int>(key.size());
   bool ok = false;
   switch (v.kind) {
+  case V::Kind::Embedding:
+  case V::Kind::EmbeddingClient:
   case V::Kind::Database:
     fail("database declarations are configuration, not BSON document values");
   case V::Kind::Null:

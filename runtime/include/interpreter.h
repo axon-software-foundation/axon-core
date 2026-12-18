@@ -18,6 +18,7 @@
 #include "sql_client.h"
 #include "memory_store.h"
 #include "semantic_memory.h"
+#include "embedding_client.h"
 #include "interfaces.hpp"
 #include "graph_engine.cpp"
 #include "actor.cpp"
@@ -53,10 +54,16 @@ public:
         if (contains(k)) throw RaiseSignal{"DatabaseDeclarationError: duplicate or conflicting name '" + k + "'"};
         _vars.emplace(k, std::move(v));
     }
+    void define_embedding(const std::string& k,Value v) {
+        if(contains(k)) throw RaiseSignal{"EmbeddingError: duplicate or conflicting profile name '"+k+"'"};
+        _vars.emplace(k,std::move(v));
+    }
     void protect_database(const std::string& k) const {
         const auto found = _vars.find(k);
         if (found == _vars.end()) {if (_parent) _parent->protect_database(k); return;}
         const auto& current = found->second;
+        if(current.kind==Value::Kind::Embedding && current.embedding && current.embedding->name==k)
+            throw RaiseSignal{"EmbeddingError: cannot rebind profile '"+k+"'"};
         if (current.kind == Value::Kind::Database && current.declaration && current.declaration->name == k)
             throw RaiseSignal{"DatabaseDeclarationError: cannot rebind declaration '" + k + "'"};
     }
@@ -183,6 +190,7 @@ private:
     struct TaskFrame;
     struct SharedState {
         MemoryStore memory;
+        EmbeddingRuntime embeddings;
         SqlRuntime sql;
         std::unique_ptr<SemanticMemory> semantic;
         std::recursive_timed_mutex native_mutex;

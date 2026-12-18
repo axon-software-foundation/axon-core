@@ -1,0 +1,153 @@
+# Protocol acceptance requires tests/run_embedding_clients.py; not live model-quality evidence.
+import "./embedding_helpers/profiles.axon"
+flow First {debug=false embedding Local embedding Imported}
+flow Second {debug=false embedding Local}
+flow Unselected {debug=false}
+embedding Local {
+    provider ollama
+    model fixture-embedding
+    base_url_env="AXON_TEST_EMBED_URL"
+    api_key_env="AXON_TEST_EMBED_KEY"
+    dimensions=2
+    request_timeout=10
+    max_batch_items=8
+    max_input_bytes=1024
+    max_response_bytes=4096
+    max_in_flight=2
+    revision="operator-test-revision"
+}
+embedding Other {
+    provider ollama
+    model fixture-other
+    base_url_env="AXON_TEST_EMBED_OTHER_URL"
+    api_key_env="AXON_TEST_EMBED_OTHER_KEY"
+    dimensions=3
+}
+embedding Serialized {
+    provider ollama
+    model fixture-serial
+    base_url_env="AXON_TEST_EMBED_URL"
+    dimensions=2
+    max_in_flight=1
+}
+embedding Timed {
+    provider ollama
+    model fixture-embedding
+    base_url_env="AXON_TEST_EMBED_URL"
+    api_key_env="AXON_TEST_EMBED_KEY"
+    dimensions=2
+    request_timeout=0.05
+}
+embedding Bounded {
+    provider ollama
+    model fixture-embedding
+    base_url_env="AXON_TEST_EMBED_URL"
+    api_key_env="AXON_TEST_EMBED_KEY"
+    dimensions=2
+    max_response_bytes=128
+}
+embedding Absent {
+    provider ollama
+    model fixture-embedding
+    base_url_env="AXON_TEST_EMBED_ABSENT_URL"
+    api_key_env="AXON_TEST_EMBED_ABSENT_KEY"
+    dimensions=2
+}
+func expect_embed(ok,message) {if ok!=true {raise message}}
+func embedding_error(action) {
+    caught=false
+    try {action()} catch err {caught=err.find("EmbeddingError:")==0}
+    expect_embed(caught,"Expected a catchable embedding error")
+}
+func local_encode(client,text) {return embedding->encode(client,[text])}
+func branch_client() {return embedding->open(Local)}
+main {
+    expect_embed(typeof(Local)=="embedding" and Local.provider=="ollama" and Local.dimensions==2,"Native profile")
+    expect_embed(embedding->validate(Local) and embedding->validate(Absent),"Pure schema validation")
+    expect_embed(First.embedding.Local==Second.embedding.Local and First.embedding.Imported==Imported,"Flow reference identity")
+    expect_embed(Second.embedding.Imported==null and typeof(private_embedding_profile())=="embedding","Flow/import isolation")
+    client=embedding->open(First.embedding.Local)
+    unused=embedding->open(Absent)
+    expect_embed(typeof(client)=="embedding_client" and embedding->is_open(unused),"Open is local and does not resolve credentials")
+    embedding_error(func() {local_encode(unused,"missing-environment")})
+    expect_embed(embedding->is_open(unused),"Missing environment preserves the client")
+    expect_embed(flow.embedding.Local==null,"A flow without references does not inherit stale selections")
+    embedding->close(unused)
+    print("PASS EMBED 01: immutable named profiles, imports, flow references and no-I/O open")
+
+    batch=embedding->encode(client,["first","niño\n\"quoted\""])
+    expect_embed(batch["count"]==2 and batch["dimensions"]==2,"Batch shape")
+    expect_embed(batch["vectors"][0][0]==1 and batch["vectors"][1][1]==2,"Input order")
+    expect_embed(batch["usage"]["input_tokens"]==7,"Provider-reported usage")
+    expect_embed(batch["identity"]["revision_verified"]==false and batch["identity"]["normalization"]=="none_applied","Identity limitations")
+    second=embedding->open(Other)
+    result=embedding->encode(second,["other"])
+    expect_embed(result["dimensions"]==3 and result["vectors"][0].length()==3,"Independent dimensions/model/endpoint/key")
+    print("PASS EMBED 02: ordered Unicode batches, independent profiles and explicit identity metadata")
+
+    parallel {
+        a=local_encode(client,"overlap-a")
+        b=local_encode(client,"overlap-b")
+        c=local_encode(client,"overlap-c")
+        d=local_encode(client,"overlap-d")
+    }
+    expect_embed(a["count"]==1 and d["vectors"][0].length()==2,"Shared bounded client in native workers")
+    serial=embedding->open(Serialized)
+    parallel {one=local_encode(serial,"serial-a") two=local_encode(serial,"serial-b")}
+    embedding_error(func() {parallel {closed=embedding->close(client)}})
+    expect_embed(embedding->is_open(client),"Sibling must not close another owner's client")
+    parallel {orphan=branch_client()}
+    expect_embed(embedding->is_open(orphan)==false,"Branch cleanup closes branch-owned clients")
+    print("PASS EMBED 03: concurrent requests, per-client limits and owner cleanup")
+
+    for invalid in ["wrong-count","wrong-dim","bad-component","zero","overflow","underflow","bad-json","duplicate-json","wrong-model","bad-usage","json-node-limit","status-401","status-503","status-302","truncated"] {
+        embedding_error(func() {local_encode(client,invalid)})
+    }
+    expect_embed(local_encode(client,"canonical")["count"]==1,"Canonical model tag")
+    expect_embed(local_encode(client,"recovery")["count"]==1,"Error must not mutate client profile or usability")
+    unknown=local_encode(client,"unknown-usage")
+    expect_embed(unknown["usage"]["input_tokens"]==null,"Missing usage is unknown, not estimated")
+    print("PASS EMBED 04: strict HTTP/JSON/vector errors, bounded decoding and recovery")
+
+    embedding_error(func() {embedding->encode(client,["a","b","c","d","e","f","g","h","i"])})
+    embedding_error(func() {embedding->encode(client,[])})
+    embedding_error(func() {embedding->encode(client,[""])})
+    embedding_error(func() {embedding->encode(client,[1])})
+    embedding_error(func() {embedding->encode(client,"first")})
+    embedding_error(func() {embedding->open({"model":"fixture-embedding"})})
+    embedding_error(func() {Local=0})
+    embedding_error(func() {Local.dimensions=3})
+    embedding_error(func() {client.model="changed"})
+    embedding_error(func() {Local["model"]})
+    rejected=false
+    try {json->stringify({"client":client})} catch err {rejected=err.find("JsonError:")==0}
+    expect_embed(rejected,"Opaque resource must not serialize")
+    rejected=false
+    try {
+        python [resource=client] {
+            return resource
+        }
+    } catch err {rejected=err.find("InteropError:")==0}
+    expect_embed(rejected,"Native client cannot cross the Python boundary")
+    python [vectors=batch["vectors"]] {
+        return {"count": len(vectors), "first": vectors[0][0]}
+    }
+    expect_embed(__result__["count"]==2 and __result__["first"]==1,"Vectors cross Python as ordinary data")
+    print("PASS EMBED 05: input validation, native type boundaries and readonly profiles")
+
+    timed=embedding->open(Timed)
+    caught=false
+    try {local_encode(timed,"slow")} catch err {caught=err.find("TimeoutError:")==0}
+    expect_embed(caught,"Request deadline must be catchable")
+    limited=embedding->open(Bounded)
+    embedding_error(func() {local_encode(limited,"large")})
+    expect_embed(local_encode(client,"final")["count"]==1,"Recovery after timeout/budget")
+    for handle in [timed,limited,serial,second,client] {expect_embed(embedding->close(handle),"Explicit owner close")}
+    expect_embed(embedding->close(client)==false and embedding->is_open(client)==false,"Idempotent close")
+    embedding_error(func() {local_encode(client,"closed")})
+    reopened=embedding->open(Local)
+    expect_embed(local_encode(reopened,"reopened")["count"]==1,"Fresh independent client after close")
+    embedding->close(reopened)
+    print("PASS EMBED 06: deadlines, response budgets, explicit close and reopen")
+    print("PASS named embedding client acceptance")
+}

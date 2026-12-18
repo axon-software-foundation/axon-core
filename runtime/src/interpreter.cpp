@@ -182,6 +182,8 @@ std::string Interpreter::to_string(const Value& v) {
             }
             return r + "}";
         }
+        case Value::Kind::Embedding:return "<embedding "+(v.embedding?v.embedding->name:std::string("invalid"))+">";
+        case Value::Kind::EmbeddingClient:return "<embedding_client>";
         case Value::Kind::Database:
             return "<database " + (v.declaration ? v.declaration->name : std::string("invalid")) + ">";
         default: return "<bytes>";
@@ -389,6 +391,7 @@ Interpreter::Interpreter()
 
 Interpreter::~Interpreter() {
     _shared->sql.release_owner(reinterpret_cast<uintptr_t>(this));
+    _shared->embeddings.release_owner(reinterpret_cast<uintptr_t>(this));
     for (AxonArena* arena : _import_arenas) axon_arena_free(arena);
 }
 
@@ -658,22 +661,35 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
     // Local configurations are collected first so references may precede their declaration.
     for (size_t i=0; i<prog->as.program.stmts.count; ++i) {
         auto* definition=prog->as.program.stmts.items[i];
-        if (!definition || definition->type!=AXON_NODE_DATABASE_DEF) continue;
-        const std::string name=definition->as.database_def.name;
+        if(!definition || (definition->type!=AXON_NODE_DATABASE_DEF && definition->type!=AXON_NODE_EMBEDDING_DEF)) continue;
+        const bool is_embedding=definition->type==AXON_NODE_EMBEDDING_DEF;
+        const std::string name=is_embedding?definition->as.embedding_def.name:definition->as.database_def.name;
+        const std::string prefix=is_embedding?"EmbeddingError: ":"DatabaseDeclarationError: ";
         for (size_t j=0; j<prog->as.program.stmts.count; ++j) {
             auto* other=prog->as.program.stmts.items[j];
+            if(!other||other==definition) continue;
             const char* symbol=nullptr;
-            if(other->type==AXON_NODE_AGENT_DEF) symbol=other->as.agent_def.name;
+            if(other->type==AXON_NODE_DATABASE_DEF) symbol=other->as.database_def.name;
+            else if(other->type==AXON_NODE_AGENT_DEF) symbol=other->as.agent_def.name;
             else if(other->type==AXON_NODE_FLOW_DEF) symbol=other->as.flow_def.name;
             else if(other->type==AXON_NODE_FUNC_DEF) symbol=other->as.func_def.name;
             else if(other->type==AXON_NODE_STORAGE_DEF) symbol=other->as.storage_def.name;
             else if(other->type==AXON_NODE_EMBEDDING_DEF) symbol=other->as.embedding_def.name;
             else if(other->type==AXON_NODE_ROLE_DEF) symbol=other->as.role_def.name;
             if(symbol && name==symbol)
-                throw RaiseSignal{"DatabaseDeclarationError: conflicting declaration name '"+name+"'"};
+                throw RaiseSignal{prefix+"conflicting declaration name '"+name+"'"};
         }
         if(_agents.count(name)||_flows.count(name)||_storages.count(name))
-            throw RaiseSignal{"DatabaseDeclarationError: conflicting declaration name '"+name+"'"};
+            throw RaiseSignal{prefix+"conflicting declaration name '"+name+"'"};
+        if(is_embedding) {
+            Value attributes;attributes.kind=Value::Kind::Dict;
+            for(size_t j=0;j<definition->as.embedding_def.entries.count;++j) {
+                const auto& field=definition->as.embedding_def.entries.items[j];attributes.dict.emplace(field.key,eval(field.value,env));
+            }
+            try {env->define_embedding(name,EmbeddingRuntime::profile(name,attributes));}
+            catch(const std::exception& error) {throw RaiseSignal{error.what()};}
+            continue;
+        }
         Value config;config.kind=Value::Kind::Dict;
         for(size_t j=0;j<definition->as.database_def.entries.count;++j) {
             const auto& field=definition->as.database_def.entries.items[j];
@@ -780,6 +796,7 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
                         if (k.rfind("flow.", 0) == 0) continue;       // flow.*
                         if (k.rfind("__", 0) == 0) continue;          // __internal__
                         const auto prior=env->get(k);
+                        if(v.kind==Value::Kind::Embedding && prior.kind==Value::Kind::Embedding && v.embedding==prior.embedding) continue;
                         if(v.kind==Value::Kind::Database && prior.kind==Value::Kind::Database &&
                            v.declaration==prior.declaration) continue;
                         env->set(k, v);
@@ -848,6 +865,16 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
                 flow_dict.dict["database"]=databases;
                 env->set("flow.database",databases);
             }
+            {
+                Value profiles;profiles.kind=Value::Kind::Dict;
+                for(size_t j=0;j<s->as.flow_def.embedding_refs.count;++j) {
+                    const std::string alias=s->as.flow_def.embedding_refs.items[j]->as.identifier.name;
+                    const auto profile=env->get(alias);
+                    if(profile.kind!=Value::Kind::Embedding||!profile.embedding) throw RaiseSignal{"EmbeddingError: unknown/non-profile flow reference '"+alias+"'"};
+                    profiles.dict.emplace(alias,profile);
+                }
+                flow_dict.dict["embedding"]=profiles;env->set("flow.embedding",profiles);
+            }
             // Register flow dict by name: Extractor.input → Extractor["input"]
             if (!flow_name.empty()) env->set(flow_name, flow_dict);
 
@@ -883,21 +910,18 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
             collect_agent(s, env);
 
         } else if (s->type == AXON_NODE_EMBEDDING_DEF) {
-            // Configure semantic memory from embedding definition
-            EmbedConfig cfg;
-            for (size_t j = 0; j < s->as.embedding_def.entries.count; ++j) {
-                auto& kv = s->as.embedding_def.entries.items[j];
-                std::string val = to_string(eval(kv.value, env));
-                std::string key = kv.key ? kv.key : "";
-                if      (key == "provider") cfg.provider = val;
-                else if (key == "model")    cfg.model    = val;
-                else if (key == "endpoint") cfg.endpoint = val;
-                else if (key == "key")      cfg.api_key  = val;
-                else if (key == "dim")      cfg.dim      = std::stoi(val);
+            bool legacy=true;
+            for(size_t j=0;j<s->as.embedding_def.entries.count;++j) {
+                const std::string key=s->as.embedding_def.entries.items[j].key;
+                if(key!="provider"&&key!="model"&&key!="endpoint"&&key!="dim") legacy=false;
             }
-            _shared->semantic = std::make_unique<SemanticMemory>(cfg);
-            log(AXON_LOG_INFO, "embedding: " + std::string(s->as.embedding_def.name)
-                + " [" + cfg.provider + "/" + cfg.model + "]");
+            if(legacy) {
+                const auto profile=env->get(s->as.embedding_def.name);
+                const auto& attrs=profile.embedding->attributes;
+                EmbedConfig cfg;cfg.provider=attrs.at("provider").s;cfg.model=attrs.at("model").s;
+                cfg.endpoint=attrs.at("base_url").s;cfg.dim=static_cast<int>(attrs.at("dimensions").n);
+                _shared->semantic=std::make_unique<SemanticMemory>(cfg);
+            }
 
         } else if (s->type == AXON_NODE_FUNC_DEF) {
             if (s->as.func_def.name) {
@@ -940,6 +964,7 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
 
 
 void Interpreter::collect_agent(AxonNode* node, EnvPtr env) {
+    if(env->get(node->as.agent_def.name).kind==Value::Kind::Embedding) throw RaiseSignal{"EmbeddingError: conflicting agent/profile name"};
     if(env->get(node->as.agent_def.name).kind==Value::Kind::Database)
         throw RaiseSignal{"DatabaseDeclarationError: conflicting agent name"};
     AgentDef def;
@@ -1846,6 +1871,8 @@ Value Interpreter::eval(AxonNode* node, EnvPtr env) {
                 case Value::Kind::List:    return Value::from(std::string("list"));
                 case Value::Kind::Dict:    return Value::from(std::string("dict"));
                 case Value::Kind::Bytes:   return Value::from(std::string("bytes"));
+                case Value::Kind::Embedding:return Value::from(std::string("embedding"));
+                case Value::Kind::EmbeddingClient:return Value::from(std::string("embedding_client"));
                 case Value::Kind::Database:return Value::from(std::string("database"));
                 default:                   return Value::from(std::string("null"));
             }
@@ -1930,6 +1957,12 @@ Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
     if (node->as.binary_expr.op == AXON_OP_OR)
         return Value::from(truthy(L) || truthy(eval(node->as.binary_expr.right, env)));
     Value R = eval(node->as.binary_expr.right, env);
+    if(L.kind==Value::Kind::Embedding || R.kind==Value::Kind::Embedding || L.kind==Value::Kind::EmbeddingClient || R.kind==Value::Kind::EmbeddingClient) {
+        const auto op=node->as.binary_expr.op;
+        if(op!=AXON_OP_EQ&&op!=AXON_OP_NEQ) throw RaiseSignal{"EmbeddingError: native embedding resources support identity equality only"};
+        const bool same=L.kind==R.kind && L.embedding==R.embedding && L.embedding_client==R.embedding_client;
+        return Value::from(op==AXON_OP_EQ?same:!same);
+    }
     if(L.kind==Value::Kind::Database || R.kind==Value::Kind::Database) {
         const auto op=node->as.binary_expr.op;
         if(op!=AXON_OP_EQ && op!=AXON_OP_NEQ)
@@ -1977,6 +2010,8 @@ Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
 
 Value Interpreter::eval_unary(AxonNode* node, EnvPtr env) {
     Value v = eval(node->as.unary_expr.operand, env);
+    if((v.kind==Value::Kind::Embedding||v.kind==Value::Kind::EmbeddingClient) && node->as.unary_expr.op==AXON_OP_NEG)
+        throw RaiseSignal{"EmbeddingError: cannot negate native embedding resources"};
     if(v.kind==Value::Kind::Database && node->as.unary_expr.op==AXON_OP_NEG)
         throw RaiseSignal{"DatabaseDeclarationError: cannot negate a declaration"};
     if (node->as.unary_expr.op == AXON_OP_NEG)
@@ -1987,6 +2022,13 @@ Value Interpreter::eval_unary(AxonNode* node, EnvPtr env) {
 }
 
 Value Interpreter::attr_of(const Value& obj, const std::string& attr) {
+    if(obj.kind==Value::Kind::Embedding) {
+        if(!obj.embedding) throw RaiseSignal{"EmbeddingError: invalid profile"};
+        auto field=obj.embedding->attributes.find(attr);
+        if(field==obj.embedding->attributes.end()) throw RaiseSignal{"EmbeddingError: unknown profile attribute"};
+        return field->second;
+    }
+    if(obj.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: opaque client; use embedding->info"};
     if(obj.kind==Value::Kind::Database) {
         if(!obj.declaration) throw RaiseSignal{"DatabaseDeclarationError: invalid declaration"};
         const auto it=obj.declaration->attributes.find(attr);
@@ -2056,6 +2098,7 @@ Value Interpreter::eval_method(AxonNode* node, EnvPtr env) {
         std::string(node->as.method_call.obj->as.identifier.name)=="__result__" &&
         (method=="append" || method=="pop"))
         throw RaiseSignal{"InteropError: __result__ is read-only; copy it before modifying"};
+    if(obj.kind==Value::Kind::Embedding||obj.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: native embedding resources do not support indexing or methods"};
     if(obj.kind==Value::Kind::Database)
         throw RaiseSignal{"DatabaseDeclarationError: database declarations have no methods"};
     // Evaluate args once for all method calls
@@ -2359,6 +2402,8 @@ Value Interpreter::eval_method(AxonNode* node, EnvPtr env) {
 
 Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
     Value callee = eval(node->as.func_call.callee, env);
+    if(callee.kind==Value::Kind::Embedding||callee.kind==Value::Kind::EmbeddingClient)
+        throw RaiseSignal{"EmbeddingError: embedding resources are not callable"};
 
     // print(...)
     if (callee.kind == Value::Kind::String && callee.s == "sleep") {
@@ -2394,7 +2439,9 @@ Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
             case Value::Kind::List:    return Value::from(std::string("list"));
             case Value::Kind::Dict:    return Value::from(std::string("dict"));
             case Value::Kind::Bytes:   return Value::from(std::string("bytes"));
-            case Value::Kind::Database:return Value::from(std::string("database"));
+            case Value::Kind::Embedding:return Value::from(std::string("embedding"));
+                case Value::Kind::EmbeddingClient:return Value::from(std::string("embedding_client"));
+                case Value::Kind::Database:return Value::from(std::string("database"));
             default:                   return Value::from(std::string("null"));
         }
     }
@@ -2481,6 +2528,7 @@ Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
 Value Interpreter::eval_index(AxonNode* node, EnvPtr env) {
     Value obj   = eval(node->as.index_access.obj,   env);
     Value index = eval(node->as.index_access.index, env);
+    if(obj.kind==Value::Kind::Embedding||obj.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: native embedding resources do not support indexing or methods"};
     if(obj.kind==Value::Kind::Database)
         throw RaiseSignal{"DatabaseDeclarationError: use attribute access, not indexing"};
 
@@ -2548,6 +2596,7 @@ void Interpreter::runtime_error(const std::string& msg, int line) {
 // path = list of keys to follow, value to set at the end
 static bool deep_set(Value& root, const std::vector<Value>& path,
                      size_t depth, const Value& val) {
+    if(root.kind==Value::Kind::Embedding||root.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: embedding resources are immutable"};
     if(root.kind==Value::Kind::Database)
         throw RaiseSignal{"DatabaseDeclarationError: declaration attributes are immutable"};
     if (depth == path.size() - 1) {
@@ -2632,6 +2681,7 @@ Value Interpreter::exec_attr_assign(AxonNode* node, EnvPtr env) {
     if(declaration_root && declaration_root->type==AXON_NODE_IDENTIFIER &&
        env->contains(declaration_root->as.identifier.name)) {
         const auto container=eval(obj_node,env);
+        if(container.kind==Value::Kind::Embedding||container.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: embedding resources are immutable"};
         if(container.kind==Value::Kind::Database)
             throw RaiseSignal{"DatabaseDeclarationError: declaration attributes are immutable"};
     }
@@ -2671,7 +2721,7 @@ Value Interpreter::eval_task_call(AxonNode* node, EnvPtr env) {
     // Builtin modules: file, memory, storage, whisper
     static const std::vector<std::string> builtins = {
         "file", "memory", "storage", "whisper", "shell",
-        "csv", "json", "dict", "date", "pdf", "image", "codec", "hash", "ocr", "sleep", "print", "type", "http", "sql", "db"
+        "csv", "json", "dict", "date", "pdf", "image", "codec", "hash", "ocr", "sleep", "print", "type", "http", "sql", "db", "embedding"
     };
     for (auto& b : builtins) {
         if (agent_name == b)
@@ -2757,6 +2807,11 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
                                       const std::string&         fn,
                                       const std::vector<Value>&  args,
                                       EnvPtr                     env) {
+    if(mod=="embedding") {
+        try {return _shared->embeddings.call(fn,args,_execution,reinterpret_cast<uintptr_t>(this));}
+        catch(const ExecutionInterrupted& error) {_execution->check();throw RaiseSignal{error.what()};}
+        catch(const std::exception& error) {throw RaiseSignal{error.what()};}
+    }
     if (mod == "dict") {
         if (fn != "has")
             throw RaiseSignal{"DictError: dict->" + fn + ": unknown function"};

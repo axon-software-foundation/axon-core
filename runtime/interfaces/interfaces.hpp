@@ -51,8 +51,10 @@ std::string agent_state_name(AgentState s);
  * Value — runtime value type
  * ───────────────────────────────────────────────────────────── */
 struct DatabaseDeclaration;
+struct EmbeddingProfile;
+class EmbeddingClient;
 struct AxonValue {
-    enum class Kind { Null, Bool, Number, String, List, Dict, Bytes, Database };
+    enum class Kind { Null, Bool, Number, String, List, Dict, Bytes, Database, Embedding, EmbeddingClient };
     Kind kind = Kind::Null;
 
     bool        b   = false;
@@ -62,6 +64,8 @@ struct AxonValue {
     std::unordered_map<std::string, AxonValue>    dict;
     std::vector<uint8_t>                          bytes;  // Arrow / raw
     std::shared_ptr<const DatabaseDeclaration>    declaration;
+    std::shared_ptr<const EmbeddingProfile> embedding;
+    std::shared_ptr<EmbeddingClient> embedding_client;
 
     static AxonValue null()               { return {}; }
     static AxonValue from(bool v)         { AxonValue x; x.kind=Kind::Bool;   x.b=v; return x; }
@@ -78,6 +82,8 @@ struct AxonValue {
             case Kind::Dict:   return !dict.empty();
             case Kind::Bytes:  return !bytes.empty();
             case Kind::Database: return declaration != nullptr;
+            case Kind::Embedding: return embedding != nullptr;
+            case Kind::EmbeddingClient: return embedding_client != nullptr;
         }
         return false;
     }

@@ -7,6 +7,7 @@ correctness. **Published** requires actual downloadable artifacts. Historical ph
 
 | Capability | Current status | Evidence / limits |
 | --- | --- | --- |
+| Named embedding profiles and clients | Implemented in current source | Explicit Ollama batches, per-client admission/deadlines, strict vectors and deferred secrets; `embedding.clients` and `embedding.transport`. Collection/context RAG remains proposed. See [EMBEDDING_CLIENTS.md](../../axon-core-public/docs/EMBEDDING_CLIENTS.md). |
 | Lexer/parser and CLI check/run | Implemented, selected positive/negative tests | `tests/test_cli.cmake`; `check` does not recursively resolve imports |
 | Functions, recursion, closures, positional calls | Implemented and tested, including strict user-function arity | `test_function_*` in `tests/test_interpreter.cpp`; keywords/variadics/default parameters pending |
 | Basic control flow and values | Implemented and tested | Interpreter tests; functions currently report `typeof == "dict"` |

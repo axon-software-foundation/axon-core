@@ -9,6 +9,9 @@ A syntax-only sweep of all 31 existing `.axon` files at baseline `7a1537f` passe
 
 | Files | Status and prerequisites |
 | --- | --- |
+| `validation/embedding_profiles.axon` | Service-free named profiles, flow references and local open/close; no environment variables required. |
+| `validation/embedding_clients.axon` | Full protocol acceptance via `tests/run_embedding_clients.py`; creates private HTTP endpoints and dummy credentials. |
+| `validation/embedding_clients_live.axon` | Optional live Ollama `nomic-embed-text`; explicit real vector batches and parallel requests. |
 | `validation/model_providers.axon` | Full protocol acceptance; run through `tests/run_model_providers.py` for isolated loopback endpoints and test credentials. No live model generation. |
 | `validation/model_providers_live.axon` | Optional real generation with selected Ollama/cloud agents; replace cloud model placeholders and supply the selected credential environment. `prepare` only computes local context. |
 | `validation/database_declarations.axon`, `database_helpers/connections.axon` | Native immutable configurations, flow references, imports, real SQLite, parallel sessions and legacy compatibility; no external service required |

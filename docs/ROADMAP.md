@@ -17,7 +17,9 @@ Anthropic and Gemini, with explicit Ollama HTTP(S) endpoints; see [MODEL_PROVIDE
 Protocol fixtures and TLS acceptance do not establish live account/model access. Streaming, tools,
 multimodal inputs, remote embeddings and additional provider platforms remain separate scope.
 
-Next: explicit context/embedding contracts and RAG ingestion/retrieval budgets, preserving local data
+Named [embedding clients](EMBEDDING_CLIENTS.md) now implement explicit Ollama batches and bounded
+HTTP(S) lifecycle; valid legacy semantic calls remain separate. Next: proposed `collection`/`context`
+contracts, ingestion/chunking and retrieval/evidence budgets, preserving local data
 preparation and the provider/service boundaries above. Further releases/publication remain paused
 until explicitly requested; implementation does not create a version or tag.
 
