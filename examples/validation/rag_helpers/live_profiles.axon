@@ -1,0 +1,26 @@
+embedding TextVectors {
+    provider ollama
+    model nomic-embed-text
+    base_url="http://localhost:11434"
+    dimensions=768
+    request_timeout=120
+    max_batch_items=8
+    max_in_flight=2
+}
+collection ProjectManuals {
+    embedding TextVectors
+    path="axon-rag-demo"
+    metric="cosine"
+    chunk_max_bytes=1024
+    overlap_max_bytes=128
+    operation_timeout=180
+}
+context GroundedAnswer {
+    collection ProjectManuals
+    top_k=4
+    max_candidates=32
+    max_bytes=6000
+    max_metadata_bytes=4096
+    min_score=0.2
+    on_empty="return_empty"
+}

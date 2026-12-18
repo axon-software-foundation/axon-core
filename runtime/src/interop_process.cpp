@@ -79,6 +79,9 @@ std::string encode(const Value& v,size_t depth,const Limits& limits) {
     if (depth>limits.depth) fail("input nesting limit exceeded");
     std::string result;
     switch(v.kind) {
+    case Value::Kind::Collection:
+    case Value::Kind::Context:
+    case Value::Kind::CollectionHandle:
     case Value::Kind::Embedding:
     case Value::Kind::EmbeddingClient: fail("native embedding resources cannot cross interop; pass returned vectors/data instead");
     case Value::Kind::Database: fail("database declarations cannot cross interop; pass explicit primitive attributes");

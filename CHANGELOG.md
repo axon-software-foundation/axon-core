@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Add contextual immutable collection/context profiles and explicit local RAG: bounded UTF-8 document
+  preparation, deterministic byte chunks, atomic SQLite generations, exact cosine/filter retrieval,
+  cited evidence budgets, checksummed duplicate-vector reuse and explicit selected-context generation. Add protocol/persistence/failure/
+  concurrency acceptance, service-free/live Axon examples and the full RAG reference. Model weights
+  remain unverified external resources; legacy semantic memory and existing index formats are unchanged.
+
+
 - Add immutable named embedding profiles and explicit `embedding->validate/open/encode/info/is_open/close`.
   Ollama batches use shared HTTP(S), strict finite float32/dimension/count validation, deferred secrets,
   bounded admission/deadlines and owner cleanup; existing valid legacy semantic calls remain separate.

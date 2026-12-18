@@ -180,6 +180,11 @@ public:
     return !closed->exchange(true);
   }
 };
+bool EmbeddingRuntime::matches_profile(const V& client,const V& profile) const {
+  return client.kind==V::Kind::EmbeddingClient && client.embedding_client && profile.kind==V::Kind::Embedding &&
+         client.embedding_client->runtime.lock()==identity && !client.embedding_client->closed->load() &&
+         client.embedding_client->profile==profile.embedding;
+}
 EmbeddingRuntime::EmbeddingRuntime() = default;
 EmbeddingRuntime::~EmbeddingRuntime() {
   for (auto &weak : clients)

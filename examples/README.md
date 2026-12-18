@@ -9,6 +9,9 @@ A syntax-only sweep of all 31 existing `.axon` files at baseline `7a1537f` passe
 
 | Files | Status and prerequisites |
 | --- | --- |
+| `validation/rag_profiles.axon` | Service-free contextual declarations, forward references, UTF-8 chunks and local embedding handle; no collection directory is created. |
+| `validation/rag.axon` | Full RAG protocol and recovery acceptance; run via `tests/run_rag_acceptance.py` for private endpoints and test data. |
+| `validation/rag_live.axon`, `validation/rag_helpers/live_profiles.axon`, `validation/rag_documents/*` | Actual persistent RAG and generation with external Ollama/models; run from repository root and choose first-create versus reopen explicitly. |
 | `validation/embedding_profiles.axon` | Service-free named profiles, flow references and local open/close; no environment variables required. |
 | `validation/embedding_clients.axon` | Full protocol acceptance via `tests/run_embedding_clients.py`; creates private HTTP endpoints and dummy credentials. |
 | `validation/embedding_clients_live.axon` | Optional live Ollama `nomic-embed-text`; explicit real vector batches and parallel requests. |

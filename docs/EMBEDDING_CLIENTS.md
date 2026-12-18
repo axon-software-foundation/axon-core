@@ -2,7 +2,7 @@
 
 This API is implemented in current source. It creates vectors through an operator-managed Ollama
 HTTP(S) service. It does not create an index, ingest documents, retrieve evidence or invoke a generation
-agent. `collection` and `context` declarations remain proposed; see [CONTEXT_RAG.md](../../axon/repo/docs/proposals/CONTEXT_RAG.md).
+agent. The separate explicit `collection`/`context` RAG API is documented in [RAG.md](RAG.md).
 No release/version change is implied.
 
 ## Declarations and explicit execution
@@ -118,7 +118,8 @@ accepted). Count/dimensions must match exactly. Malformed/duplicate-key JSON, er
 usage, boolean/string/nonfinite/out-of-float32 components, conversion to zero from a nonzero value,
 and zero-norm vectors fail. Components are never skipped or padded. No normalization is applied.
 Model-name matching and the optional revision string do not verify service honesty or weight identity.
-Future persistent collections must define stronger compatibility/fingerprint checks before mutation.
+Persistent collections bind the declared profile/strategy fingerprint; actual model-weight verification
+remains unavailable. See [RAG.md](RAG.md) for the identity and mutation boundary.
 
 Profiles/handles cannot be serialized to JSON, passed to Python, encoded on the database wire or stored
 as BSON documents. Return vectors/identity dictionaries are ordinary interoperable data; pass those
@@ -158,5 +159,5 @@ Tightening is intentional: unsupported providers/attributes, duplicate fields, n
 invalid dimensions, credential literals and name collisions that were formerly ignored or loosely
 accepted now fail. This is not silent compatibility for invalid legacy configurations. Historical audit
 probes of unsupported behavior stay pinned to their audit baseline; they are not new acceptance tests.
-This delivery does not fix all legacy loader/transport risks identified in [CONTEXT_RAG_AUDIT.md](../../axon/repo/docs/CONTEXT_RAG_AUDIT.md),
+This delivery does not fix all legacy loader/transport risks identified in [CONTEXT_RAG_AUDIT.md](CONTEXT_RAG_AUDIT.md),
 and the new bounded TLS/deadline contract must not be attributed to old `memory->` calls.

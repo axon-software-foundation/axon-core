@@ -170,5 +170,12 @@ Change streams remain separate work; published beta.1 assets are unchanged.
 
 Immutable top-level `embedding Name { ... }` profiles support explicit `embedding->open` and
 `embedding->encode` with operator-managed Ollama, strict batch validation and per-client budgets.
-Declarations and opening perform no service I/O. Flow references select profiles; `collection` and
-`context` execution remain proposed. See [docs/EMBEDDING_CLIENTS.md](docs/EMBEDDING_CLIENTS.md) for the complete contract, examples and legacy compatibility.
+Declarations and opening perform no service I/O. Flow references select profiles. Explicit `collection`/`context` RAG is described in
+[docs/RAG.md](docs/RAG.md). See [docs/EMBEDDING_CLIENTS.md](docs/EMBEDDING_CLIENTS.md) for the complete contract, examples and legacy compatibility.
+
+
+## Explicit RAG
+
+Named `collection`/`context` profiles support bounded local document preparation, persistent SQLite
+collections, exact cosine retrieval and evidence assembly with source markers. Execution and agent
+generation remain explicit. See [RAG.md](docs/RAG.md) for operations, limits, provenance, concurrency and complete live/protocol Axon examples.

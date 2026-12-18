@@ -1,11 +1,13 @@
 # Proposal: explicit context, embedding clients and local collections
 
-**Status: partially implemented design. Named embedding clients are now implemented; see
-[EMBEDDING_CLIENTS.md](../EMBEDDING_CLIENTS.md) for executable API contracts.**
-`collection`, `context`, document ingestion, retrieval and evidence assembly below remain proposals.
-Mixed examples in this document are not executable end-to-end. The [source audit](../CONTEXT_RAG_AUDIT.md)
-records the historical baseline. The agreed contextual declaration words are `collection` and `context`;
-ordinary variables with those names must continue to work when these features are implemented.
+**Status: design record, partially superseded by implemented contracts.**
+The named embedding client is documented in [EMBEDDING_CLIENTS.md](../EMBEDDING_CLIENTS.md).
+The explicit dense RAG path (`document`, `collection`, `context`, persistence, cosine retrieval and
+selected-context generation) is now documented in [RAG.md](../RAG.md). That reference and its tests
+are authoritative for shipped behavior. This design retains broader proposed capabilities, including
+ANN cache generations, additional extractors and verified provider model digests; these are not
+established by implementing the basic RAG path. Mixed examples below are historical design examples.
+`collection` and `context` are contextual declaration words; ordinary variables remain supported.
 
 ## Design goals and boundaries
 
@@ -284,9 +286,9 @@ Do not reinterpret old transformed L2 scores as new cosine scores or overwrite o
 | Delivery | Concrete scope | Required evidence |
 | --- | --- | --- |
 | Implemented: named embedding clients | Pure profile schema, named references, opaque handles, external Ollama, shared HTTP, strict vector batches and bounded cancellation. No collection mutation yet. | LF/CRLF `.axon`, malformed vectors/status/shape/count cases, dimensions, finite/norm checks, deferred credentials, TLS, independent clients/concurrency and optional live Ollama. |
-| Structured ingestion | Bounded document records, hashes/locators and deterministic UTF-8 chunking; no LLM needed. | Multilingual text/line endings, empty/no-text cases, overlap bounds, stable IDs, source mapping, limits and reader-specific fixtures. |
-| Collection/index lifecycle | Canonical store, profile identity, HNSW cache, explicit create/open/upsert/remove, generation readiness and recovery. | Real persistence/reopen, replacement/dedup, mismatch rejection, truncation/corruption/version bounds, failed write preservation, cancellation and concurrent owners. |
-| Retrieval and context | Filters/candidate limits, metric-aware hits, citation assembly, byte budgets and no-evidence policy. | Deterministic algorithm fixtures, filter exhaustion, conflicting evidence, whole-chunk budgets, source alignment and explicit unknown token counts. |
+| Implemented UTF-8 ingestion; richer extractors pending | Bounded document records, hashes/locators and deterministic UTF-8 chunking; no LLM needed. | Multilingual text/line endings, empty/no-text cases, overlap bounds, stable IDs, source mapping, limits and reader-specific fixtures. |
+| Implemented SQLite lifecycle; ANN cache pending | Canonical store, profile identity, HNSW cache, explicit create/open/upsert/remove, generation readiness and recovery. | Real persistence/reopen, replacement/dedup, mismatch rejection, truncation/corruption/version bounds, failed write preservation, cancellation and concurrent owners. |
+| Implemented exact cosine and context; richer retrieval pending | Filters/candidate limits, metric-aware hits, citation assembly, byte budgets and no-evidence policy. | Deterministic algorithm fixtures, filter exhaustion, conflicting evidence, whole-chunk budgets, source alignment and explicit unknown token counts. |
 | End-to-end RAG | Real documents -> embedding service -> reopened collection -> retrieved evidence -> selected generation agent. | Separate live embedding and live generation acceptance, labelled retrieval evaluation, no-evidence cases and reproducible request/usage comparisons. |
 
 Every implementation retains previous data/interoperability/provider behavior and strict warning builds.

@@ -18,8 +18,9 @@ Protocol fixtures and TLS acceptance do not establish live account/model access.
 multimodal inputs, remote embeddings and additional provider platforms remain separate scope.
 
 Named [embedding clients](EMBEDDING_CLIENTS.md) now implement explicit Ollama batches and bounded
-HTTP(S) lifecycle; valid legacy semantic calls remain separate. Next: proposed `collection`/`context`
-contracts, ingestion/chunking and retrieval/evidence budgets, preserving local data
+HTTP(S) lifecycle; valid legacy semantic calls remain separate. The [explicit RAG path](RAG.md) now adds UTF-8 ingestion/chunking, local SQLite collections, exact
+cosine retrieval and cited evidence budgets with duplicate-vector reuse. Next: real-model/application evaluation and optional
+advanced extractors/retrieval, preserving local data
 preparation and the provider/service boundaries above. Further releases/publication remain paused
 until explicitly requested; implementation does not create a version or tag.
 
@@ -30,7 +31,7 @@ contracts and include relevant Axon examples, regression tests, documentation an
 
 | Objective | Current boundary and remaining work |
 | --- | --- |
-| Context, embeddings and RAG | Memory/semantic components exist; complete ingestion, chunking, embedding-provider lifecycle, retrieval, persistent indexes and explicit context budgets. Measure retrieval quality and token use; automatic RAG is not established by a memory interface. |
+| Context, embeddings and RAG | Explicit dense RAG is implemented with UTF-8 ingestion/chunking, embedding clients, persistent SQLite, cosine retrieval and evidence budgets. Expand extractors, identity verification and retrieval/evaluation. Measure retrieval quality and token use; automatic RAG is not established by a memory interface. |
 | Scraping | HTTP/REST is available. HTML extraction, normalization, bounded crawling, URL policy and useful content selection remain to implement and validate. |
 | Protocols and integration | HTTP/REST and external data adapters are implemented. MCP, gRPC, sockets and WebSockets need contracts, lifecycle, authentication, cancellation and real transport tests. |
 | Service/daemon mode | Proposal only: continuous listeners, events, periodic execution, backpressure, bounded queues, shutdown and recovery. Syntax is not frozen. A daemon is not just an infinite loop or cron wrapper. |

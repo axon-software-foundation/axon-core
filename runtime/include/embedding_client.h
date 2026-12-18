@@ -20,6 +20,7 @@ public:
                  std::shared_ptr<const ExecutionControl> control,
                  uintptr_t owner);
   void release_owner(uintptr_t owner) noexcept;
+  bool matches_profile(const AxonValue& client,const AxonValue& profile) const;
 
 private:
   std::shared_ptr<int> identity = std::make_shared<int>(0);

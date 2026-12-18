@@ -19,6 +19,7 @@
 #include "memory_store.h"
 #include "semantic_memory.h"
 #include "embedding_client.h"
+#include "rag_runtime.h"
 #include "interfaces.hpp"
 #include "graph_engine.cpp"
 #include "actor.cpp"
@@ -54,6 +55,10 @@ public:
         if (contains(k)) throw RaiseSignal{"DatabaseDeclarationError: duplicate or conflicting name '" + k + "'"};
         _vars.emplace(k, std::move(v));
     }
+    void define_rag(const std::string& name,Value value) {
+        if(contains(name))throw RaiseSignal{"RagError: conflicting resource name '"+name+"'"};
+        _vars.emplace(name,std::move(value));
+    }
     void define_embedding(const std::string& k,Value v) {
         if(contains(k)) throw RaiseSignal{"EmbeddingError: duplicate or conflicting profile name '"+k+"'"};
         _vars.emplace(k,std::move(v));
@@ -62,6 +67,8 @@ public:
         const auto found = _vars.find(k);
         if (found == _vars.end()) {if (_parent) _parent->protect_database(k); return;}
         const auto& current = found->second;
+        if(rag_resource(current)&&current.rag_profile&&current.rag_profile->name==k)
+            throw RaiseSignal{"RagError: cannot rebind resource profile"};
         if(current.kind==Value::Kind::Embedding && current.embedding && current.embedding->name==k)
             throw RaiseSignal{"EmbeddingError: cannot rebind profile '"+k+"'"};
         if (current.kind == Value::Kind::Database && current.declaration && current.declaration->name == k)
@@ -191,6 +198,7 @@ private:
     struct SharedState {
         MemoryStore memory;
         EmbeddingRuntime embeddings;
+        RagRuntime rag;
         SqlRuntime sql;
         std::unique_ptr<SemanticMemory> semantic;
         std::recursive_timed_mutex native_mutex;

@@ -1,0 +1,28 @@
+# Service-free configuration and chunking acceptance. No database directory is created.
+flow Research {debug=false collection Manuals context Grounded}
+context Grounded {collection Manuals top_k=2 max_candidates=4 max_bytes=4096}
+collection Manuals {
+    embedding TextVectors
+    path="not-created-by-declarations"
+    chunk_max_bytes=32
+    overlap_max_bytes=4
+}
+embedding TextVectors {
+    provider ollama
+    model nomic-embed-text
+    base_url_env="AXON_OPTIONAL_RAG_URL"
+    dimensions=768
+}
+main {
+    collection="ordinary variable"
+    context="ordinary variable"
+    if collection!=context {raise "Contextual identifiers changed"}
+    if Research.context.Grounded!=Grounded {raise "Flow profile identity mismatch"}
+    if collection->validate(Manuals)!=true {raise "Invalid schema"}
+    doc=document->from_text("Prepare evidence locally. Niño 💡. Keep the original source.","manual.txt",{"kind":"example"})
+    fragments=document->chunk(doc,Manuals)
+    if fragments.length()<2 {raise "Expected multiple UTF-8 chunks"}
+    client=embedding->open(TextVectors)
+    embedding->close(client)
+    print("PASS RAG profiles and local document preparation without a service")
+}

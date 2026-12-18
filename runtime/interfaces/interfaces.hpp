@@ -53,8 +53,10 @@ std::string agent_state_name(AgentState s);
 struct DatabaseDeclaration;
 struct EmbeddingProfile;
 class EmbeddingClient;
+struct RagProfile;
+class RagStore;
 struct AxonValue {
-    enum class Kind { Null, Bool, Number, String, List, Dict, Bytes, Database, Embedding, EmbeddingClient };
+    enum class Kind { Null, Bool, Number, String, List, Dict, Bytes, Database, Embedding, EmbeddingClient, Collection, Context, CollectionHandle };
     Kind kind = Kind::Null;
 
     bool        b   = false;
@@ -66,6 +68,8 @@ struct AxonValue {
     std::shared_ptr<const DatabaseDeclaration>    declaration;
     std::shared_ptr<const EmbeddingProfile> embedding;
     std::shared_ptr<EmbeddingClient> embedding_client;
+    std::shared_ptr<const RagProfile> rag_profile;
+    std::shared_ptr<RagStore> rag_store;
 
     static AxonValue null()               { return {}; }
     static AxonValue from(bool v)         { AxonValue x; x.kind=Kind::Bool;   x.b=v; return x; }
@@ -82,6 +86,9 @@ struct AxonValue {
             case Kind::Dict:   return !dict.empty();
             case Kind::Bytes:  return !bytes.empty();
             case Kind::Database: return declaration != nullptr;
+            case Kind::Collection:
+            case Kind::Context: return rag_profile != nullptr;
+            case Kind::CollectionHandle: return rag_store != nullptr;
             case Kind::Embedding: return embedding != nullptr;
             case Kind::EmbeddingClient: return embedding_client != nullptr;
         }
