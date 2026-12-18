@@ -10,6 +10,7 @@ correctness. **Published** requires actual downloadable artifacts. Historical ph
 | Lexer/parser and CLI check/run | Implemented, selected positive/negative tests | `tests/test_cli.cmake`; `check` does not recursively resolve imports |
 | Functions, recursion, closures, positional calls | Implemented and tested, including strict user-function arity | `test_function_*` in `tests/test_interpreter.cpp`; keywords/variadics/default parameters pending |
 | Basic control flow and values | Implemented and tested | Interpreter tests; functions currently report `typeof == "dict"` |
+| Model provider attributes and text protocols | Implemented in current source | OpenAI Responses, Anthropic Messages API 2026-10-21, Gemini generateContent and explicit Ollama endpoints; `provider.attributes` uses isolated real HTTP fixtures, `provider.tls` verifies TLS/auth. Live vendor generation requires separate account/model acceptance; see [MODEL_PROVIDERS.md](docs/MODEL_PROVIDERS.md). |
 | Native database declarations | Implemented in current source; additive to dictionary/JSON APIs | `database.declarations`: immutable attributes, imports, per-flow references, real SQLite and LF/CRLF positive/negative contracts. External schemas are validated without opening services; see [DATABASE_DECLARATIONS.md](docs/DATABASE_DECLARATIONS.md). |
 | Relative imports/private symbols | Implemented, CLI regressions | Canonical duplicate/circular loads are skipped, not a full cycle resolver |
 | Three agent invocation forms | Implemented and tested | `Agent(value)`, `Agent->Task(value)`, `value >> Agent` |
@@ -36,7 +37,7 @@ correctness. **Published** requires actual downloadable artifacts. Historical ph
 | MCP/gRPC/WebSockets/mesh | Pending public implementation/integration | Parser fields/interfaces are not operational transports |
 | Timeouts and host cancellation | Cooperative implementation and focused regressions | See `docs/EXECUTION_CONTROL.md`; native/interop blocking calls are not preempted |
 | Language parallelism | Native scheduler integration with focused concurrency tests | Snapshots, source-order join, linked cancellation; `docs/PARALLEL.md` |
-| Additional providers, training, automatic RAG | Pending | See roadmap; no guarantees inferred from declarations |
+| Additional provider platforms, streaming/tools, training, automatic RAG | Pending beyond the documented text adapters | See roadmap; no guarantees inferred from declarations |
 
 Current references: [language](docs/LANGUAGE.md), [modules](docs/MODULES.md),
 [validation](docs/VALIDATION.md), [roadmap](docs/ROADMAP.md).

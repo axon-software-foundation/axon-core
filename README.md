@@ -1,10 +1,14 @@
 # Axon Language
 
-A C++17 language runtime for defining agents, chaining tasks and orchestrating local LLM calls.
+A programming language and C++17 runtime for defining agents, chaining tasks and orchestrating local and remote model calls.
 
 **Development version: 0.4.0-beta.1.** The beta scope is defined in [BETA_SCOPE.md](docs/BETA_SCOPE.md).
 [VERSION](VERSION) is the authoritative release identifier. Passing CI does not publish a release.
 See [Releases](https://github.com/axon-software-foundation/axon-core/releases) for actual downloads.
+
+Current source also supports [model-provider attributes](docs/MODEL_PROVIDERS.md):
+OpenAI Responses, Anthropic Messages, Gemini generateContent and explicit Ollama endpoints,
+with environment credentials, bounded requests and independent parallel calls.
 
 Current source also supports [native database declarations](docs/DATABASE_DECLARATIONS.md):
 immutable named configurations and per-flow references, alongside the existing dictionary/JSON API.

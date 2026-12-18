@@ -13,6 +13,13 @@
 
 ### Added
 
+- Agent model attributes for per-agent endpoint/environment credentials, request/connect deadlines,
+  trusted CA files and response budgets; existing provider/model and default Ollama calls remain supported.
+- Native bounded text adapters for OpenAI Responses, Anthropic Messages API 2026-10-21 and Gemini
+  generateContent, using the existing HTTP library without vendor SDKs, retries or redirects.
+- Real loopback protocol and ephemeral TLS acceptance, LF/CRLF sources, strict configuration failures,
+  multi-provider parallel calls, task context, usage mapping, error redaction and optional live examples.
+
 - Native top-level `database Name {...}` configurations with immutable attributes, per-flow references,
   pure four-driver schema validation and explicit connection opening; legacy dictionary/JSON APIs remain supported.
   Real SQLite and LF/CRLF negative-contract acceptance protect compatibility and native type boundaries.

@@ -15,6 +15,7 @@
 #pragma once
 #include "../../runtime/interfaces/interfaces.hpp"
 #include "../../runtime/include/platform.h"
+#include "../../runtime/include/model_provider.h"
 #include <string>
 #include <vector>
 #include <sstream>
@@ -298,6 +299,7 @@ public:
     }
 
     LLMResponse complete(const LLMRequest& req) override {
+        if(!req.base_url.empty() || !req.base_url_env.empty()) return complete_model_http(req);
         auto t0 = std::chrono::steady_clock::now();
 
         // Build JSON body
@@ -335,7 +337,10 @@ public:
              "\"stream\":false,"
              "\"options\":" + opts + "}";
 
-        auto resp = MinimalHttp::post(_host, _port, "/api/chat", body, 30000, req.control);
+        auto control=req.control;
+        if(req.request_timeout>0) control=std::make_shared<const ExecutionControl>(
+            (control?*control:ExecutionControl()).child(req.request_timeout,"model request"));
+        auto resp = MinimalHttp::post(_host, _port, "/api/chat", body, 30000, control);
 
         if (!resp.error.empty())
             throw std::runtime_error(

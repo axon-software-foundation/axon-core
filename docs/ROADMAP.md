@@ -12,10 +12,13 @@ Four-engine acceptance, MongoDB replica-set transactions and bulk writes are imp
 Native [database declarations](DATABASE_DECLARATIONS.md) add immutable configurations and per-flow
 references while preserving dictionary/JSON APIs. This does not complete every future database capability.
 
-Next: model configuration through agent attributes, preserving provider/model declarations and
-explicit credentials, followed by separately validated OpenAI, Anthropic and Gemini integrations.
-No additional provider is established by database declarations. RAG and the objectives below follow
-through independent implementation and regression blocks. Further releases/publication are paused
+Agent model attributes and native text protocols are now implemented in current source for OpenAI,
+Anthropic and Gemini, with explicit Ollama HTTP(S) endpoints; see [MODEL_PROVIDERS.md](MODEL_PROVIDERS.md).
+Protocol fixtures and TLS acceptance do not establish live account/model access. Streaming, tools,
+multimodal inputs, remote embeddings and additional provider platforms remain separate scope.
+
+Next: explicit context/embedding contracts and RAG ingestion/retrieval budgets, preserving local data
+preparation and the provider/service boundaries above. Further releases/publication remain paused
 until explicitly requested; implementation does not create a version or tag.
 
 ## Agreed technical objectives
@@ -90,9 +93,12 @@ and declare external prerequisites instead of retaining unsupported snippets as 
 
 ## 6. Providers and multimodality
 
-Expand real Ollama integration tests separately from the service-free suite. Define additional providers
-(OpenAI/GPT, Anthropic/Claude and Google Gemini; other providers follow separately), authentication/TLS, limits, retries, streaming and
-image inputs. Provider names in old examples are not implemented adapters.
+Ollama and native OpenAI Responses, Anthropic Messages and Gemini generateContent text adapters
+are implemented in current source with explicit credentials, TLS, budgets and protocol acceptance;
+see MODEL_PROVIDERS.md. Expand live vendor/model acceptance independently. Streaming, multimodal
+inputs, tools and other provider platforms remain pending. Retry policies require explicit duplicate
+request/cost semantics; this implementation does not retry automatically. Historical provider names
+beyond the documented adapters do not establish working integrations.
 
 ## 7. Data, documents and interoperability
 
