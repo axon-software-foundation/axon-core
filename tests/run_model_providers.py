@@ -26,7 +26,10 @@ def main():
     requests = collections.Counter()
     problems = []
     lock = threading.Lock()
-    barrier = threading.Barrier(4)
+    # Axon bounds its pool by hardware_concurrency and guarantees at least two workers.
+    # Requiring all four branches to rendezvous deadlocks a two/three-worker runner.
+    # Paired waves still require real overlap and keep all four provider requests covered.
+    barrier = threading.Barrier(2)
     same_provider_barrier = threading.Barrier(2)
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -181,6 +184,11 @@ def main():
                     raise RuntimeError("Credential, provider error body or thought text reached diagnostics")
                 if result.returncode != status or marker not in output:
                     print(output, flush=True)
+                    if problems:
+                        # Exception types identify fixture failures without exposing request/secret data.
+                        with lock:
+                            categories = ", ".join(item.split(":", 1)[0] for item in problems)
+                        print("Fixture failure categories: " + categories, flush=True)
                     raise RuntimeError(f"Unexpected model acceptance result: {path.name}")
                 return output
             example = root / "examples/validation/model_providers.axon"

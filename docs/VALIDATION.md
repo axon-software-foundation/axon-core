@@ -22,8 +22,9 @@ separate adapter and four-engine acceptance suites. Full baseline/platform check
 
 `provider.attributes` executes the full [Axon protocol example](../examples/validation/model_providers.axon)
 in LF/CRLF copies through real isolated loopback HTTP services. It verifies per-provider wire formats,
-authentication header placement, task output context, agent/task/pipeline calls, four simultaneous
-requests, no automatic replay/redirect, bounded responses, child/parent deadlines, error-body redaction,
+authentication header placement, task output context, agent/task/pipeline calls, four independent
+requests with paired overlap on bounded two-or-more-worker pools, no automatic replay/redirect,
+bounded responses, child/parent deadlines, error-body redaction,
 secret deferral and invalid configuration diagnostics. Fixtures are test-only protocol responses,
 not live model generation or evidence of a commercial account's access/quota.
 `provider.tls` verifies all three cloud adapters against ephemeral trusted/untrusted/hostname-mismatch
