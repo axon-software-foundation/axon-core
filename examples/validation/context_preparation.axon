@@ -1,0 +1,89 @@
+# Current, executable language only. No new RAG/embedding API is implemented here.
+# Manual local filtering/assembly demonstrates provenance and an exact UTF-8 byte budget.
+# Use an empty disposable working directory; existing fixture files are never overwritten.
+flow ContextAudit {debug=false}
+func check_context(ok,message) {if ok!=true {raise message}}
+func assemble_context(records,subject,max_bytes) {
+    if typeof(records)!="list" or typeof(subject)!="string" or typeof(max_bytes)!="number" {
+        raise "ExampleContextError: invalid input types"
+    }
+    if max_bytes<=0 {raise "ExampleContextError: budget must be positive"}
+    text="" sources=[] seen={} omitted=0
+    for record in records {
+        if typeof(record)!="dict" or dict->has(record,"id")==false or dict->has(record,"text")==false {
+            raise "ExampleContextError: invalid record"
+        }
+        if typeof(record["id"])!="string" or typeof(record["text"])!="string" {
+            raise "ExampleContextError: invalid id/text types"
+        }
+        if record["subject"]==subject and record["text"]!="" {
+            id=record["id"]
+            if dict->has(seen,id) {
+                if seen[id]!=record["text"] {raise "ExampleContextError: conflicting duplicate id"}
+            } else {
+                seen[id]=record["text"]
+                piece="["+id+"|"+record["source"]+"] "+record["text"]+"\n"
+                if text.length()+piece.length()<=max_bytes {
+                    text=text+piece
+                    sources.append({"id":id,"source":record["source"]})
+                } else {omitted=omitted+1}
+            }
+        }
+    }
+    return {"text":text,"sources":sources,"context_bytes":text.length(),"budget_bytes":max_bytes,"omitted":omitted}
+}
+main {
+    input_path="axon-context-audit-input.json"
+    state_path="axon-context-audit-state.bin"
+    check_context(file->exists(input_path)==false and file->exists(state_path)==false,"Use a disposable cwd; fixture file already exists")
+    rows=[
+        {"id":"a","subject":"math","source":"axon-context-audit-input.json#/0","text":"Service a processed 20 events."},
+        {"id":"a","subject":"math","source":"axon-context-audit-input.json#/1","text":"Service a processed 20 events."},
+        {"id":"b","subject":"math","source":"axon-context-audit-input.json#/2","text":"Service b processed 22 events: niño."},
+        {"id":"c","subject":"science","source":"axon-context-audit-input.json#/3","text":"Unrelated evidence must not be selected."},
+        {"id":"empty","subject":"math","source":"axon-context-audit-input.json#/4","text":""}
+    ]
+    check_context(json->write(input_path,rows),"Fixture write")
+    records=file->read(input_path)
+    check_context(typeof(records)=="list" and records.length()==5,"Typed source read")
+    full=assemble_context(records,"math",512)
+    check_context(full["sources"].length()==2 and full["omitted"]==0,"Filtering/deduplication")
+    check_context(full["text"].find("Unrelated")==-1 and full["text"].find("niño")>=0,"Selected evidence")
+    check_context("ñ".length()==2 and full["context_bytes"]==full["text"].length(),"Budget is UTF-8 bytes, not tokens")
+    print("PASS CONTEXT 01: local typed data, explicit provenance, filtering and deduplication")
+
+    limited=assemble_context(records,"math",80)
+    check_context(limited["sources"].length()==1 and limited["omitted"]==1,"Whole-record budget selection")
+    check_context(limited["context_bytes"]<=80 and limited["text"].find("[a|")==0,"Budget includes citation markers and separators")
+    empty=assemble_context(records,"unknown",512)
+    check_context(empty["text"]=="" and empty["sources"].length()==0,"No-evidence result")
+    tiny=assemble_context(records,"math",1)
+    check_context(tiny["text"]=="" and tiny["omitted"]==2,"No partial UTF-8 or record truncation")
+    print("PASS CONTEXT 02: exact evidence-text byte budget, whole records and empty results")
+
+    encoded=json->stringify(full)
+    check_context(memory->store("context-audit",encoded,"persistent"),"Explicit string persistence")
+    check_context(memory->persist(state_path),"Persistent file write")
+    memory->remove("context-audit","persistent")
+    check_context(memory->has("context-audit","persistent")==false,"Explicit removal")
+    check_context(memory->load(state_path),"Persistence reload")
+    restored=json->parse(memory->get("context-audit","persistent"))
+    check_context(restored["text"]==full["text"] and restored["sources"].length()==2,"Explicit JSON typed round trip")
+    print("PASS CONTEXT 03: existing string memory with explicit JSON round-trip")
+
+    parallel {
+        math_context=assemble_context(records,"math",512)
+        other_context=assemble_context(records,"unknown",512)
+    }
+    check_context(math_context["sources"].length()==2 and other_context["sources"].length()==0,"Independent local branches")
+    caught=false
+    try {assemble_context(records,"math",0)} catch err {caught=err.find("ExampleContextError:")==0}
+    check_context(caught,"Catchable example validation error")
+    print("PASS CONTEXT 04: independent parallel preparation and error recovery")
+
+    memory->remove("context-audit","persistent")
+    check_context(file->delete(input_path) and file->delete(state_path),"Fixture cleanup")
+    print("Prepared evidence bytes: ",full["context_bytes"])
+    print("No model called; no vector retrieval or token-count claim.")
+    print("PASS current local context preparation")
+}
