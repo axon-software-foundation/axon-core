@@ -18,6 +18,19 @@ attributes, explicit type boundaries and existing JSON/dictionary configuration 
 External driver schemas are validated without opening services; live engine evidence remains the
 separate adapter and four-engine acceptance suites. Full baseline/platform checks remain required.
 
+## Agent model attributes and text protocols
+
+`provider.attributes` executes the full [Axon protocol example](../examples/validation/model_providers.axon)
+in LF/CRLF copies through real isolated loopback HTTP services. It verifies per-provider wire formats,
+authentication header placement, task output context, agent/task/pipeline calls, four simultaneous
+requests, no automatic replay/redirect, bounded responses, child/parent deadlines, error-body redaction,
+secret deferral and invalid configuration diagnostics. Fixtures are test-only protocol responses,
+not live model generation or evidence of a commercial account's access/quota.
+`provider.tls` verifies all three cloud adapters against ephemeral trusted/untrusted/hostname-mismatch
+fixtures with normal HTTP revocation policy and checks cancellation before dispatch and usage counts.
+`docs.examples` executes the complete service-free Markdown examples in MODEL_PROVIDERS.md.
+The live Axon example remains optional and requires operator-selected models and credentials.
+
 ## Run the baseline
 
 From the source root on Linux or experimental macOS:

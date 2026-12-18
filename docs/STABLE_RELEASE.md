@@ -42,9 +42,12 @@ beta. Replica-set transactions require their own exact-commit native acceptance;
 bulk writes likewise require exact-commit native/partial-failure acceptance before publication;
 change streams remain later work;
 additional document/key-value engines need capability-specific contracts. Shell
-arguments/environment/stdin, MCP, gRPC, scraping, additional providers, context/RAG automation,
+arguments/environment/stdin, MCP, gRPC, scraping, additional provider platforms, context/RAG automation,
 training and mesh stay visible in ROADMAP.md. Prefer native computation and compact context
 transfer when implementing them, so local work reduces unnecessary model-token consumption.
+
+Native text-provider protocols now have isolated HTTP/TLS acceptance; live account/model checks,
+provider-specific capabilities and publication gates remain distinct. See MODEL_PROVIDERS.md.
 
 ## Future major-version changes
 

@@ -371,11 +371,15 @@ void Parser::parse_agent_body(AxonNode* agent) {
         }
         if (check(TK::KW_PYTHON)) { error("PythonInteropError: python blocks are not allowed directly in flow, agent or task"); parse_interop_block(); continue; }
         if (check(TK::KW_PROVIDER)) {
-            advance();
+            if(agent->as.agent_def.provider) error("ProviderConfigError: duplicate provider");
+            advance();match(TK::ASSIGN);
+            if(!check(TK::MODEL_IDENT)&&!check(TK::IDENT)&&!check(TK::STRING)) error("ProviderConfigError: expected provider name");
             auto v = current().value; advance();
             agent->as.agent_def.provider = intern(v);
         } else if (check(TK::KW_MODEL)) {
-            advance();
+            if(agent->as.agent_def.model) error("ProviderConfigError: duplicate model");
+            advance();match(TK::ASSIGN);
+            if(!check(TK::MODEL_IDENT)&&!check(TK::IDENT)&&!check(TK::STRING)) error("ProviderConfigError: expected model name");
             auto v = current().value; advance();
             agent->as.agent_def.model = intern(v);
         } else if (check(TK::KW_ROLE)) {

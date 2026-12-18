@@ -9,6 +9,9 @@ separate: the examples below assert selected behavior, not complete conformance 
 `sql->connect` retains the same compatibility. Configuration declarations and live handles are
 different types. See [DATABASE_DECLARATIONS.md](DATABASE_DECLARATIONS.md).
 
+Model calls use agent attributes rather than module configuration dictionaries; see
+[MODEL_PROVIDERS.md](MODEL_PROVIDERS.md) for provider protocols, credentials and budgets.
+
 ## Strings, numbers and lists
 
 `find`/`index` is a **literal** substring search returning a zero-based index or `-1`.

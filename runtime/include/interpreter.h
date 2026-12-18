@@ -142,6 +142,10 @@ struct AgentDef {
     bool              low_vram     = false;
     bool              gpu_fallback = false;
     std::string       compute      = "";
+    std::string base_url, base_url_env, api_key_env, ca_file, api_version;
+    double request_timeout = 0, connect_timeout = 10;
+    size_t max_response_bytes = 8U * 1024U * 1024U;
+    bool temperature_explicit = false;
     double            delay        = 0.0;   // seconds after agent finishes
     double            timeout      = 0.0;   // seconds max (0 = no limit)
     AxonNode*         main_block   = nullptr;

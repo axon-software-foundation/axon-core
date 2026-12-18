@@ -1,0 +1,155 @@
+# Protocol acceptance, NOT live LLM generation. Run with tests/run_model_providers.py.
+# All endpoints and test credentials are supplied by the isolated loopback harness.
+flow ProviderAcceptance {debug=false}
+agent Open {
+    provider openai
+    model fixture-openai
+    base_url_env = "AXON_TEST_OPENAI_URL"
+    api_key_env = "AXON_TEST_OPENAI_KEY"
+    request_timeout=10
+    connect_timeout=2
+    max_tokens=128
+    task Echo {input=__input__ prompt=["Preserve the supplied data."]}
+    task Continue {input=Echo.output prompt=["Continue from the previous task output."]}
+}
+agent Claude {
+    provider anthropic
+    model fixture-anthropic
+    base_url_env="AXON_TEST_ANTHROPIC_URL"
+    api_key_env="AXON_TEST_ANTHROPIC_KEY"
+    api_version="2026-10-21"
+    temperature=null
+    max_tokens=128
+    task Echo {input=__input__ prompt=["Preserve the supplied data."]}
+}
+agent Gemini {
+    provider gemini
+    model fixture-gemini
+    base_url_env="AXON_TEST_GEMINI_URL"
+    api_key_env="AXON_TEST_GEMINI_KEY"
+    max_tokens=128
+    task Echo {input=__input__ prompt=["Preserve the supplied data."]}
+}
+agent Local {
+    provider ollama
+    model fixture-ollama
+    base_url_env="AXON_TEST_OLLAMA_URL"
+    temperature=0.1
+    compute="cpu"
+    num_ctx=2048
+    num_batch=64
+    max_tokens=128
+    task Echo {input=__input__ prompt=["Preserve the supplied data."]}
+}
+agent Sampling {
+    provider = "openai"
+    model = "fixture-openai"
+    base_url_env="AXON_TEST_OPENAI_URL"
+    temperature=0.25
+    max_tokens=128
+    task Echo {input=__input__ prompt=["Explicit sampling acceptance"]}
+}
+agent Secondary {
+    provider openai
+    model fixture-openai-alt
+    base_url_env="AXON_TEST_OPENAI_URL"
+    api_key_env="AXON_TEST_OPENAI_ALT_KEY"
+    task Echo {input=__input__ prompt=["Independent credentials on the same provider"]}
+}
+agent Slow {
+    provider openai
+    model fixture-openai
+    base_url_env="AXON_TEST_OPENAI_URL"
+    api_key_env="AXON_TEST_OPENAI_KEY"
+    request_timeout=0.05
+    task Echo {input=__input__ prompt=["Deadline acceptance"]}
+}
+agent Limited {
+    provider openai
+    model fixture-openai
+    base_url_env="AXON_TEST_OPENAI_URL"
+    api_key_env="AXON_TEST_OPENAI_KEY"
+    max_response_bytes=128
+    task Echo {input=__input__ prompt=["Response budget acceptance"]}
+}
+agent MissingKey {
+    provider openai
+    model fixture-openai
+    base_url_env="AXON_TEST_OPENAI_URL"
+    api_key_env="AXON_TEST_UNSET_KEY"
+    task Echo {input=__input__ prompt=["No credential should be resolved during collection"]}
+}
+agent MissingURL {
+    provider openai
+    model fixture-openai
+    base_url_env="AXON_TEST_UNSET_URL"
+    api_key_env="AXON_TEST_OPENAI_KEY"
+    task Echo {input=__input__ prompt=["No endpoint should be resolved during collection"]}
+}
+func require_provider(ok,message) {if ok!=true {raise message}}
+func provider_error(action) {
+    caught=false
+    try {action()} catch err {caught=err.find("ProviderError:")==0}
+    require_provider(caught,"Expected a catchable provider error")
+}
+main {
+    original="quoted \"text\", backslash \\, newline\nniño"
+    require_provider(Open->Echo(original)=="openai:"+original,"Unicode or quoting changed")
+    require_provider(Claude->Echo("hello")=="anthropic:hello","Anthropic text")
+    require_provider(Gemini->Echo("hello")=="gemini:hello","Gemini visible text")
+    require_provider(Local->Echo("hello")=="ollama:hello","Explicit Ollama endpoint")
+    print("PASS MODEL 01: four protocols, text, Unicode and local compute configuration")
+
+    require_provider(Open("chain")=="openai:openai:chain","Chained task context changed")
+    require_provider(Open.Echo=="openai:chain" and Open.Continue=="openai:openai:chain","Published task outputs")
+    require_provider(Open->Echo(null)=="openai:Respond.","OpenAI prompt-only task")
+    require_provider(Claude->Echo(null)=="anthropic:Respond.","Anthropic prompt-only task")
+    require_provider(Gemini->Echo(null)=="gemini:Respond.","Gemini prompt-only task")
+    print("PASS MODEL 02: whole-agent execution and task input/output references")
+
+    parallel {
+        first=Open->Echo("parallel-openai")
+        second=Claude->Echo("parallel-anthropic")
+        third=Gemini->Echo("parallel-gemini")
+        fourth=Local->Echo("parallel-ollama")
+    }
+    require_provider(first=="openai:parallel-openai" and second=="anthropic:parallel-anthropic","Parallel provider isolation")
+    require_provider(third=="gemini:parallel-gemini" and fourth=="ollama:parallel-ollama","Parallel endpoint isolation")
+    parallel {
+        same_first=Open->Echo("same-openai-a")
+        same_second=Secondary->Echo("same-openai-b")
+    }
+    require_provider(same_first=="openai:same-openai-a" and same_second=="openai:same-openai-b","Same-provider concurrent endpoint/key isolation")
+    print("PASS MODEL 03: simultaneous independent provider calls")
+
+    for status in ["401","403","429","503","302"] {
+        provider_error(func() {Open->Echo("status-"+status)})
+    }
+    require_provider(Open->Echo("recovered")=="openai:recovered","Recovery after HTTP failure")
+    print("PASS MODEL 04: HTTP errors, redirect rejection, no replay and recovery")
+
+    for invalid in ["bad-json","missing-text","tool-call","refusal","incomplete","invalid-usage","truncated"] {
+        provider_error(func() {Open->Echo(invalid)})
+    }
+    provider_error(func() {Claude->Echo("tool-call")})
+    provider_error(func() {Claude->Echo("incomplete")})
+    provider_error(func() {Gemini->Echo("blocked")})
+    provider_error(func() {Gemini->Echo("tool-call")})
+    require_provider(Claude->Echo("recovered")=="anthropic:recovered","Recovery after content failure")
+    print("PASS MODEL 05: strict JSON, visible text, usage and unsupported response guards")
+
+    timed_out=false
+    try {Slow->Echo("slow")} catch err {timed_out=err.find("TimeoutError:")==0}
+    require_provider(timed_out,"Request deadline was not catchable")
+    provider_error(func() {Limited->Echo("large")})
+    require_provider(Open->Echo("after-timeout")=="openai:after-timeout","Recovery after deadline or budget")
+    print("PASS MODEL 06: bounded responses, request deadlines and subsequent recovery")
+
+    provider_error(func() {MissingKey->Echo("must-not-send")})
+    provider_error(func() {MissingURL->Echo("must-not-send")})
+    require_provider(Open->Echo("final")=="openai:final","Deferred credentials poisoned another agent")
+    require_provider(Sampling->Echo("sampling")=="openai:sampling","Explicit sampling or default credential environment")
+    require_provider(("pipeline" >> Claude)=="anthropic:pipeline","Pipeline provider invocation")
+    print("PASS MODEL 07: deferred endpoint/credential resolution and independent agents")
+    print("PASS model provider protocol acceptance")
+}

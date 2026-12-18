@@ -9,6 +9,8 @@ A syntax-only sweep of all 31 existing `.axon` files at baseline `7a1537f` passe
 
 | Files | Status and prerequisites |
 | --- | --- |
+| `validation/model_providers.axon` | Full protocol acceptance; run through `tests/run_model_providers.py` for isolated loopback endpoints and test credentials. No live model generation. |
+| `validation/model_providers_live.axon` | Optional real generation with selected Ollama/cloud agents; replace cloud model placeholders and supply the selected credential environment. `prepare` only computes local context. |
 | `validation/database_declarations.axon`, `database_helpers/connections.axon` | Native immutable configurations, flow references, imports, real SQLite, parallel sessions and legacy compatibility; no external service required |
 | `validation/file_write_status.axon` | Write/append status, buffered output, JSON/CSV readback, open errors and recovery; writable fresh cwd, no external services |
 | `validation/data_format_integrity.axon` | Unicode, malformed data, numeric precision, CSV schema/multiline fields, file preservation and parallel recovery; writable cwd, no external services |

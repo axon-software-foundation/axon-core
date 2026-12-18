@@ -1,3 +1,4 @@
+#include "model_provider.h"
 #include <set>
 #include <cstdlib>
 #include <ctime>
@@ -951,42 +952,82 @@ void Interpreter::collect_agent(AxonNode* node, EnvPtr env) {
     def.task_graph = node->as.agent_def.task_graph;
     def.validation = node->as.agent_def.validation;
 
-    // Evaluate temperature, max_tokens, num_ctx from extra kv pairs
-    for (size_t i = 0; i < node->as.agent_def.extra.count; ++i) {
-        auto& kv = node->as.agent_def.extra.items[i];
-        if (!kv.key) continue;
-        Value v = eval(kv.value, env);
-        std::string key = kv.key;
-        if (key == "temperature" && v.kind == Value::Kind::Number)
-            def.temperature = v.n;
-        else if (key == "max_tokens" && v.kind == Value::Kind::Number)
-            def.max_tokens = (int)v.n;
-        else if (key == "num_ctx" && v.kind == Value::Kind::Number)
-            def.num_ctx = (int)v.n;
-        else if (key == "num_gpu" && v.kind == Value::Kind::Number)
-            def.num_gpu = (int)v.n;
-        else if (key == "num_thread" && v.kind == Value::Kind::Number)
-            def.num_thread = (int)v.n;
-        else if (key == "main_gpu" && v.kind == Value::Kind::Number)
-            def.main_gpu = (int)v.n;
-        else if (key == "num_batch" && v.kind == Value::Kind::Number)
-            def.num_batch = (int)v.n;
-        else if (key == "f16_kv")
-            def.f16_kv = (v.kind == Value::Kind::Bool) ? v.b : true;
-        else if (key == "low_vram")
-            def.low_vram = (v.kind == Value::Kind::Bool) ? v.b : false;
-        else if (key == "gpu_fallback")
-            def.gpu_fallback = (v.kind == Value::Kind::Bool) ? v.b : false;
-        else if (key == "compute")
-            def.compute = to_string(v);
-        else if (key == "delay" && v.kind == Value::Kind::Number)
-            def.delay = v.n;
-        else if (key == "timeout") {
-            if (v.kind != Value::Kind::Number)
-                throw std::runtime_error("agent " + std::string(def.name) + ": timeout must be a number");
-            def.timeout = v.n;
+    auto fail_config = [&](const std::string& message) {
+        throw RaiseSignal{"ProviderConfigError: agent " + std::string(def.name) + ": " + message};
+    };
+    const bool remote = std::string(def.provider)=="openai" || std::string(def.provider)=="anthropic" || std::string(def.provider)=="gemini";
+    if(!*def.provider || !*def.model || std::string(def.provider).size()>128 || std::string(def.model).size()>512 ||
+       std::string(def.model).find_first_of("\r\n")!=std::string::npos)
+        fail_config("invalid provider or model name");
+    if(remote && !node->as.agent_def.model) fail_config("remote providers require an explicit model");
+    const std::set<std::string> hardware={"num_ctx","num_gpu","num_thread","main_gpu","num_batch","f16_kv","low_vram","gpu_fallback","compute"};
+    const std::set<std::string> settings={"temperature","max_tokens","base_url","base_url_env","api_key_env","ca_file","api_version","request_timeout","connect_timeout","max_response_bytes"};
+    std::set<std::string> seen;
+    for (size_t i=0;i<node->as.agent_def.extra.count;++i) {
+        const auto& kv=node->as.agent_def.extra.items[i];
+        if(!kv.key) continue;
+        const std::string key=kv.key;
+        if(key=="api_key") fail_config("inline api_key is not supported; use api_key_env");
+        if((settings.count(key)||hardware.count(key)) && !seen.insert(key).second)
+            fail_config("duplicate model attribute '"+key+"'");
+        if(remote && hardware.count(key)) fail_config("attribute '"+key+"' belongs to Ollama, not a remote provider");
+        Value v=eval(kv.value,env);
+        auto number=[&](double minimum,double maximum,bool integral=false) {
+            if(v.kind!=Value::Kind::Number || !std::isfinite(v.n) || v.n<minimum || v.n>maximum || (integral&&std::floor(v.n)!=v.n))
+                fail_config("invalid numeric attribute '"+key+"'");
+            return v.n;
+        };
+        auto boolean=[&] {if(v.kind!=Value::Kind::Bool) fail_config("attribute '"+key+"' requires bool");return v.b;};
+        auto text=[&] {
+            if(v.kind!=Value::Kind::String || v.s.empty() || v.s.size()>4096 || v.s.find('\0')!=std::string::npos || v.s.find('\r')!=std::string::npos || v.s.find('\n')!=std::string::npos)
+                fail_config("attribute '"+key+"' requires non-empty single-line text");
+            return v.s;
+        };
+        if(key=="temperature") {
+            if(remote && v.is_null()) def.temperature_explicit=false;
+            else {def.temperature=number(0,2);def.temperature_explicit=true;}
+        } else if(key=="max_tokens") def.max_tokens=static_cast<int>(number(1,10000000,true));
+        else if(key=="num_ctx") def.num_ctx=static_cast<int>(number(0,2147483647,true));
+        else if(key=="num_gpu") def.num_gpu=static_cast<int>(number(-1,2147483647,true));
+        else if(key=="num_thread") def.num_thread=static_cast<int>(number(0,2147483647,true));
+        else if(key=="main_gpu") def.main_gpu=static_cast<int>(number(0,2147483647,true));
+        else if(key=="num_batch") def.num_batch=static_cast<int>(number(0,2147483647,true));
+        else if(key=="f16_kv") def.f16_kv=boolean();
+        else if(key=="low_vram") def.low_vram=boolean();
+        else if(key=="gpu_fallback") def.gpu_fallback=boolean();
+        else if(key=="compute") {
+            def.compute=text();
+            if(def.compute!="auto" && def.compute!="cpu" && def.compute!="gpu") fail_config("compute must be auto, cpu or gpu");
+        } else if(key=="base_url") def.base_url=text();
+        else if(key=="base_url_env") def.base_url_env=text();
+        else if(key=="api_key_env") def.api_key_env=text();
+        else if(key=="ca_file") def.ca_file=text();
+        else if(key=="api_version") def.api_version=text();
+        else if(key=="request_timeout") def.request_timeout=number(.001,3600);
+        else if(key=="connect_timeout") def.connect_timeout=number(.001,3600);
+        else if(key=="max_response_bytes") def.max_response_bytes=static_cast<size_t>(number(1,64U*1024U*1024U,true));
+        else if(key=="delay" && v.kind==Value::Kind::Number) def.delay=v.n;
+        else if(key=="timeout") {
+            if(v.kind!=Value::Kind::Number) throw std::runtime_error("agent "+std::string(def.name)+": timeout must be a number");
+            def.timeout=v.n;
         }
     }
+    if(!def.base_url.empty()&&!def.base_url_env.empty()) fail_config("choose base_url or base_url_env");
+    for(const auto& reference:{def.base_url_env,def.api_key_env})
+        if(!reference.empty()&&!model_environment_name(reference)) fail_config("invalid environment variable reference");
+    if(!def.api_version.empty() && std::string(def.provider)!="anthropic") fail_config("api_version is an Anthropic attribute");
+    if(std::string(def.provider)=="anthropic") {
+        if(def.api_version.empty()) def.api_version="2026-10-21";
+        if(def.api_version!="2026-10-21") fail_config("supported Anthropic api_version is 2026-10-21");
+        if(def.temperature_explicit) fail_config("Anthropic API 2026-10-21 does not support temperature; omit it or use null");
+    }
+    if(!def.base_url.empty()) {
+        try {validate_model_base_url(def.base_url,remote||!def.api_key_env.empty());}
+        catch(const std::exception&) {fail_config("invalid or insecure base_url (no credentials, query or fragment)");}
+    }
+    if(!remote && std::string(def.provider)=="ollama" && def.base_url.empty() && def.base_url_env.empty() &&
+       (!def.api_key_env.empty() || !def.ca_file.empty() || seen.count("connect_timeout") || seen.count("max_response_bytes")))
+        fail_config("Ollama transport attributes require an explicit base_url or base_url_env");
 
     // Index tasks by name AND preserve declaration order
     for (size_t i = 0; i < node->as.agent_def.tasks.count; ++i) {
@@ -1639,6 +1680,11 @@ Value Interpreter::call_llm(const AgentDef&                   def,
     req.low_vram     = def.low_vram;
     req.gpu_fallback = def.gpu_fallback;
     req.compute      = def.compute;
+    req.base_url=def.base_url;req.base_url_env=def.base_url_env;req.api_key_env=def.api_key_env;
+    req.ca_file=def.ca_file;req.api_version=def.api_version;
+    req.request_timeout=def.request_timeout;req.connect_timeout=def.connect_timeout;
+    req.max_response_bytes=def.max_response_bytes;req.temperature_explicit=def.temperature_explicit;
+
 
     // compute = "auto": detect GPU and set num_gpu accordingly
     if (def.compute == "auto") {
@@ -1654,15 +1700,16 @@ Value Interpreter::call_llm(const AgentDef&                   def,
     log("  → " + std::string(def.provider) + "/" + def.model);
 
     try {
-        req.control = _execution;
+        req.control = def.request_timeout>0
+            ? std::make_shared<const ExecutionControl>(_execution->child(def.request_timeout,"model request")) : _execution;
         _global_env->set("__last_llm_error__", Value::null());
         std::unique_lock<std::timed_mutex> provider_guard(*_provider_locks.at(def.provider), std::defer_lock);
         if (!it->second->supports_concurrent_requests()) {
-            while (!provider_guard.try_lock_for(std::chrono::milliseconds(10))) _execution->check();
+            while (!provider_guard.try_lock_for(std::chrono::milliseconds(10))) req.control->check();
         }
-        _execution->check();
+        req.control->check();
         LLMResponse resp = it->second->complete(req);
-        _execution->check();
+        req.control->check();
 
         log("  ← " + std::to_string(resp.tokens_out) + " tokens "
             + "(" + std::to_string((int)resp.latency_ms) + "ms)");

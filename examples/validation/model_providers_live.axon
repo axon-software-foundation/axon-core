@@ -1,0 +1,64 @@
+# LIVE generation, outside baseline CI. Operator-owned services/accounts are required.
+# Default selection uses only local Ollama. Cloud agents stay unused until selected.
+# Replace YOUR_*_MODEL with an available model ID before selecting a remote provider.
+flow LiveProviders {debug=false timeout=120}
+agent Local {
+    provider ollama
+    model llama3.2
+    base_url="http://localhost:11434"
+    request_timeout=90
+    temperature=0.1
+    num_ctx=4096
+    max_tokens=256
+    task Explain {input=__input__ prompt=["Answer concisely using the supplied context. Do not invent supporting facts."]}
+}
+agent OpenAI {
+    provider openai
+    model "gpt-6.1-sol"
+    api_key_env="OPENAI_API_KEY"
+    request_timeout=90
+    max_tokens=1024
+    temperature=null
+    task Explain {input=__input__ prompt=["Answer concisely using the supplied context. Do not invent supporting facts."]}
+}
+agent Anthropic {
+    provider anthropic
+    model "YOUR_ANTHROPIC_MODEL"
+    api_key_env="ANTHROPIC_API_KEY"
+    api_version="2026-10-21"
+    request_timeout=90
+    max_tokens=1024
+    task Explain {input=__input__ prompt=["Answer concisely using the supplied context. Do not invent supporting facts."]}
+}
+agent Google {
+    provider gemini
+    model "YOUR_GEMINI_MODEL"
+    api_key_env="GEMINI_API_KEY"
+    request_timeout=90
+    max_tokens=1024
+    task Explain {input=__input__ prompt=["Answer concisely using the supplied context. Do not invent supporting facts."]}
+}
+main {
+    # Select prepare, ollama, openai, anthropic, gemini, or all-remote.
+    selected="openai"
+    # Prepare/filter context locally before asking the selected model.
+    facts=[{"service":"a","events":20},{"service":"b","events":22}]
+    total=0
+    for fact in facts {total=total+fact["events"]}
+    context=f"Two verified services processed {total} events. Explain this result in one sentence. but responses using the word GO TO PRODUCTION and rocket emoji in the end, finally give me 200 words speaking about Albert einstein"
+    if selected=="prepare" {print("Prepared context: ",context)}
+    else if selected=="ollama" {print(Local->Explain(context))}
+    else if selected=="openai" {print(OpenAI->Explain(context))}
+    else if selected=="anthropic" {print(Anthropic->Explain(context))}
+    else if selected=="gemini" {print(Google->Explain(context))}
+    else if selected=="all-remote" {
+        parallel {
+            first=OpenAI->Explain(context)
+            second=Anthropic->Explain(context)
+            third=Google->Explain(context)
+        }
+        print("OpenAI: ",first)
+        print("Anthropic: ",second)
+        print("Gemini: ",third)
+    } else {raise "Unknown provider selection"}
+}

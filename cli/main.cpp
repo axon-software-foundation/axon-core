@@ -182,15 +182,17 @@ static int cmd_run(const std::string& path) {
     bool quiet_mode = (src.find("debug = false") != std::string::npos ||
                        src.find("debug=false")   != std::string::npos);
     auto ollama = std::make_shared<axon::OllamaAdapter>();
-    if (ollama->is_available()) {
-        interp.register_provider(ollama);
+    interp.register_provider(ollama);
+    for(const auto& name:{"openai","anthropic","gemini"})
+        interp.register_provider(axon::make_remote_model_provider(name));
+    if (!quiet_mode && ollama->is_available()) {
         if (!quiet_mode)
             std::cout << C_GREEN << "[axon]" << C_RESET
                       << " Ollama connected (localhost:11434)\n\n";
     } else {
         if (!quiet_mode)
             std::cout << C_YELLOW << "[axon]" << C_RESET
-                      << " Ollama not detected — model calls will raise ProviderError.\n"
+                      << " Default local Ollama endpoint unavailable; configured remote providers remain usable.\n"
                       << "       Start Ollama with: " << C_BOLD
                       << "ollama serve" << C_RESET << "\n\n";
     }

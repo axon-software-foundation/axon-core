@@ -7,6 +7,10 @@ syntax checking only. Provider-dependent behavior has separate evidence in [VALI
 For native APIs, see [MODULES.md](MODULES.md).
 Stable-major syntax migration and maintenance policy is described in [COMPATIBILITY.md](COMPATIBILITY.md).
 
+Agent `provider`/`model` declarations now accept validated model-transport attributes;
+see [MODEL_PROVIDERS.md](MODEL_PROVIDERS.md). Native text adapters do not imply support
+for every vendor feature or model-specific parameter.
+
 ## Values, functions and control flow
 
 Values are `string`, `number` (stored as a double), `bool`, `null`, `list`, `dict` and binary `bytes`.
@@ -279,8 +283,10 @@ main {
 ```
 
 
-The CLI registers the Ollama adapter when its local service is available. Additional provider
-names, transport declarations and endpoint metadata do not establish working adapters.
+The CLI registers Ollama and the native OpenAI Responses, Anthropic Messages and Gemini generateContent
+text adapters. Registration does not establish connectivity, credentials, model access or quota.
+See MODEL_PROVIDERS.md for validated attributes and explicit endpoint configuration. Other provider
+names and transport metadata do not establish working adapters.
 Missing providers and adapter failures raise catchable `ProviderError` values; no input passthrough
 or silent `null` is returned for a failed model request.
 `compute`, GPU/context/batch options and fallback depend on the adapter and installed Ollama/model;
