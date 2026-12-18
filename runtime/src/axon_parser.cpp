@@ -184,6 +184,7 @@ AxonNode* Parser::parse_program() {
 
 AxonNode* Parser::parse_top_level() {
     try {
+        if(check(TK::IDENT) && (current().value=="collection"||current().value=="context")) return parse_rag_profile();
         if (check(TK::IDENT) && current().value == "database") return parse_database();
         switch (current().type) {
             case TK::KW_IMPORT:    return parse_import();
@@ -281,6 +282,8 @@ AxonNode* Parser::parse_flow() {
     axon_kvlist_init(&n->as.flow_def.entries);
     axon_nodelist_init(&n->as.flow_def.database_refs);
     axon_nodelist_init(&n->as.flow_def.embedding_refs);
+    axon_nodelist_init(&n->as.flow_def.collection_refs);
+    axon_nodelist_init(&n->as.flow_def.context_refs);
     memset(&n->as.flow_def.output_config, 0, sizeof(AxonOutputConfig));
     n->as.flow_def.output_config.to_stdout = 1;
     n->as.flow_def.output_config.level     = AXON_LOG_INFO;
@@ -301,6 +304,13 @@ AxonNode* Parser::parse_flow() {
             }
             const Token property = current();
             std::string key = current().value; advance();
+            if(key=="collection"||key=="context") {
+                if(!check(TK::IDENT)) {error("RagError: flow resource requires a profile name");throw std::runtime_error("invalid RAG reference");}
+                auto* ref=node(AXON_NODE_IDENTIFIER);ref->as.identifier.name=intern(advance().value);
+                axon_nodelist_push(key=="collection"?&n->as.flow_def.collection_refs:&n->as.flow_def.context_refs,ref,_arena);
+                if(check(TK::LPAREN)||check(TK::DOT)||check(TK::LBRACKET)||check(TK::LBRACE)) {error("RagError: flow reference must be a plain profile name");throw std::runtime_error("invalid RAG reference");}
+                continue;
+            }
             if(key=="embedding") {
                 if(!check(TK::IDENT)) {error("EmbeddingError: flow embedding requires a profile name");throw std::runtime_error("invalid embedding reference");}
                 const auto name=advance().value;
@@ -556,6 +566,9 @@ AxonNode* Parser::parse_main_block() {
 
 // ── Statements ───────────────────────────────────────────────
 AxonNode* Parser::parse_statement() {
+    if(check(TK::IDENT)&&(current().value=="collection"||current().value=="context")&&peek(1).type==TK::IDENT) {
+        error("RagError: resource declarations belong at top level");return parse_rag_profile();
+    }
     if(check(TK::KW_EMBEDDING) && peek(1).type!=TK::ARROW) {
         error("EmbeddingError: profiles are declared only at top level");return parse_embedding();
     }
@@ -961,6 +974,36 @@ AxonNode* Parser::parse_role() {
     axon_kvlist_init(&n->as.role_def.entries);
     expect(TK::LBRACE,"role body");
     parse_kv_block(&n->as.role_def.entries);
+    return n;
+}
+
+// Contextual resource words remain ordinary identifiers outside declarations.
+AxonNode* Parser::parse_rag_profile() {
+    const bool collection=advance().value=="collection";
+    auto reject=[&](const std::string& message){error("RagError: "+message);throw std::runtime_error(message);};
+    auto* n=node(collection?AXON_NODE_COLLECTION_DEF:AXON_NODE_CONTEXT_DEF);
+    if(!check(TK::IDENT)||current().value.rfind("__",0)==0) reject("expected non-reserved resource name");
+    n->as.embedding_def.name=intern(advance().value);axon_kvlist_init(&n->as.embedding_def.entries);
+    if(!match(TK::LBRACE)) reject("expected resource body");
+    std::set<std::string> keys;
+    while(!check(TK::RBRACE)&&!at_end()) {
+        if(current().type==TK::STRING||current().value.empty()||!(std::isalpha(static_cast<unsigned char>(current().value[0]))||current().value[0]=='_'))reject("expected an attribute name");
+        const std::string key=advance().value;
+        if(key.empty()||!keys.insert(key).second||keys.size()>32) reject("invalid/duplicate resource attribute");
+        AxonNode* value=nullptr;
+        if(key==(collection?"embedding":"collection")) {
+            if(!check(TK::IDENT)) reject("dependency requires a named resource without '='");
+            value=node(AXON_NODE_IDENTIFIER);value->as.identifier.name=intern(advance().value);
+        } else {
+            if(!match(TK::ASSIGN)) reject("attribute requires '='");
+            if(!(check(TK::STRING)||check(TK::NUMBER)||check(TK::MINUS)||check(TK::KW_TRUE)||check(TK::KW_FALSE))) reject("attributes must be scalar literals");
+            value=parse_unary();
+            if(value->type!=AXON_NODE_STRING&&value->type!=AXON_NODE_NUMBER&&value->type!=AXON_NODE_BOOL&&
+              !(value->type==AXON_NODE_UNARY_EXPR&&value->as.unary_expr.op==AXON_OP_NEG&&value->as.unary_expr.operand->type==AXON_NODE_NUMBER)) reject("attributes must be scalar literals");
+        }
+        axon_kvlist_push(&n->as.embedding_def.entries,intern(key),value,_arena);
+    }
+    if(!match(TK::RBRACE)) reject("unterminated resource");
     return n;
 }
 

@@ -133,7 +133,9 @@ set(ZLIB_SRCS
 )
 
 target_sources(axon PRIVATE ${ZLIB_SRCS})
-target_link_libraries(axon PRIVATE axon_core axon_http axon_sql)
+add_library(axon_rag STATIC runtime/src/rag_runtime.cpp)
+target_link_libraries(axon_rag PUBLIC axon_core axon_http axon_sqlite)
+target_link_libraries(axon PRIVATE axon_core axon_http axon_sql axon_rag)
 target_include_directories(axon PRIVATE third_party/zlib "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # ── Test runner binary ────────────────────────────────────────
@@ -154,7 +156,7 @@ add_executable(axon_test_interp
     runtime/src/modules.cpp
 )
 target_sources(axon_test_interp PRIVATE ${ZLIB_SRCS})
-target_link_libraries(axon_test_interp PRIVATE axon_core axon_http axon_sql)
+target_link_libraries(axon_test_interp PRIVATE axon_core axon_http axon_sql axon_rag)
 target_include_directories(axon_test_interp PRIVATE third_party/zlib)
 
 # ── Automated tests: external Python, no Ollama or public network ─────
@@ -334,6 +336,9 @@ if(BUILD_TESTING)
         "-DWORK_ROOT=${CMAKE_CURRENT_BINARY_DIR}/pdf-regression"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_pdf_progress.cmake")
     set_tests_properties(pdf.progress PROPERTIES TIMEOUT 50)
+    add_test(NAME rag.integration COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_rag_acceptance.py" --axon $<TARGET_FILE:axon>)
+    set_tests_properties(rag.integration PROPERTIES TIMEOUT 180)
     add_test(NAME embedding.clients COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_embedding_clients.py" --axon $<TARGET_FILE:axon>)
     set_tests_properties(embedding.clients PROPERTIES TIMEOUT 120)
@@ -354,7 +359,7 @@ if(BUILD_TESTING)
     foreach(case_name suites missing_suite failing_suite smoke flows
             import_lex_error import_parse_error missing_import private_import
             nested_import duplicate_import circular_import unsupported_hash
-            uncaught_raise function_raise caught_raise division_zero logical_short_circuit dictionary_presence dictionary_argument_error native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status embedding_profiles
+            uncaught_raise function_raise caught_raise division_zero logical_short_circuit dictionary_presence dictionary_argument_error native_data_arguments csv_argument_error json_argument_error data_format_integrity json_format_error csv_format_error file_write_status embedding_profiles rag_profiles
             task_contract http_invalid_url function_arity imported_function_arity flow_timeout provider_missing parallel parallel_failure sqlite sqlite_extended sqlite_lifecycle flow_database external_data_errors postgresql_config mongodb_config)
         add_test(NAME cli.${case_name}
             COMMAND ${CMAKE_COMMAND}

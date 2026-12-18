@@ -334,5 +334,12 @@ python.python_interop and requires external Python.
 
 Immutable top-level `embedding Name { ... }` profiles support explicit `embedding->open` and
 `embedding->encode` with operator-managed Ollama, strict batch validation and per-client budgets.
-Declarations and opening perform no service I/O. Flow references select profiles; `collection` and
-`context` execution remain proposed. See [EMBEDDING_CLIENTS.md](EMBEDDING_CLIENTS.md) for the complete contract, examples and legacy compatibility.
+Declarations and opening perform no service I/O. Flow references select profiles. Explicit `collection`/`context` RAG is described in
+[RAG.md](RAG.md). See [EMBEDDING_CLIENTS.md](EMBEDDING_CLIENTS.md) for the complete contract, examples and legacy compatibility.
+
+
+## Explicit RAG
+
+Named `collection`/`context` profiles support bounded local document preparation, persistent SQLite
+collections, exact cosine retrieval and evidence assembly with source markers. Execution and agent
+generation remain explicit. See [RAG.md](RAG.md) for operations, limits, provenance, concurrency and complete live/protocol Axon examples.

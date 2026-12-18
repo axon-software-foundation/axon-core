@@ -24,6 +24,9 @@ inline V encode(const V& v, unsigned depth=0) {
     if(depth>60) fail("value nesting limit exceeded");
     V out=list();
     switch(v.kind) {
+    case V::Kind::Collection:
+    case V::Kind::Context:
+    case V::Kind::CollectionHandle:
     case V::Kind::Embedding:
     case V::Kind::EmbeddingClient: fail("native embedding resources cannot cross the data wire");
     case V::Kind::Database: fail("database declarations cannot cross the data wire");

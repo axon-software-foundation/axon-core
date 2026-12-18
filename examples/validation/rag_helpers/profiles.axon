@@ -1,0 +1,41 @@
+embedding RagEmbedding {
+    provider ollama
+    model fixture-rag
+    base_url_env="AXON_RAG_EMBED_URL"
+    dimensions=2
+    revision="controlled-test-v1"
+    max_in_flight=2
+    max_batch_items=4
+    request_timeout=10
+}
+collection Documents {
+    embedding RagEmbedding
+    path="rag-store"
+    metric="cosine"
+    chunk_max_bytes=64
+    overlap_max_bytes=8
+    max_document_bytes=4096
+    max_documents=32
+    max_chunks=128
+}
+context Evidence {
+    collection Documents
+    top_k=3
+    max_candidates=8
+    max_bytes=4096
+    max_metadata_bytes=4096
+    min_score=0.5
+}
+context Tiny {
+    collection Documents
+    top_k=1
+    max_candidates=8
+    max_bytes=1
+}
+context StrictEmpty {
+    collection Documents
+    top_k=1
+    max_candidates=8
+    max_bytes=1
+    on_empty="error"
+}

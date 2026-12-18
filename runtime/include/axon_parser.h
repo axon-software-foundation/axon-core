@@ -51,6 +51,7 @@ private:
     AxonNode* parse_database();
     AxonNode* parse_agent();
     AxonNode* parse_embedding();
+    AxonNode* parse_rag_profile();
     AxonNode* parse_graph();
     AxonNode* parse_role();
 

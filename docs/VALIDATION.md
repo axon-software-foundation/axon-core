@@ -6,6 +6,16 @@ b4a32bb40b189e422a1aa2a7e02f98187e80bc7e. Alpha.2's exact-tag
 that historical evidence does not validate changes in beta.1. Earlier patch observations below
 are explicitly historical. See BETA_SCOPE.md for the current release gates.
 
+## Explicit RAG in current source
+
+`rag.integration` runs the full RAG Axon program against real private HTTP sockets and persistent
+SQLite: LF/CRLF, multilingual input, idempotent publication, exact cosine/filtering, whole-chunk context
+budgets/citations, explicit generation, failure preservation, request/parent deadlines, parallel queries,
+generation conflicts, owner cleanup, reopen and offline local validation. It also rejects modified
+stored chunk/vector checksums, wrong format versions and invalid declarations. Fixtures are protocol
+evidence, not semantic quality or live model acceptance. `cli.rag_profiles` and the runnable RAG reference
+require no service. The separate live example requires operator-managed Ollama/models. See [RAG.md](RAG.md).
+
 ## Named embedding clients in current source
 
 `embedding.clients` validates LF/CRLF Axon programs through isolated real HTTP fixtures, schema/import/

@@ -182,6 +182,8 @@ std::string Interpreter::to_string(const Value& v) {
             }
             return r + "}";
         }
+        case Value::Kind::Collection:case Value::Kind::Context:return "<rag_profile "+(v.rag_profile?v.rag_profile->name:std::string("invalid"))+">";
+        case Value::Kind::CollectionHandle:return "<collection_handle>";
         case Value::Kind::Embedding:return "<embedding "+(v.embedding?v.embedding->name:std::string("invalid"))+">";
         case Value::Kind::EmbeddingClient:return "<embedding_client>";
         case Value::Kind::Database:
@@ -391,6 +393,7 @@ Interpreter::Interpreter()
 
 Interpreter::~Interpreter() {
     _shared->sql.release_owner(reinterpret_cast<uintptr_t>(this));
+    _shared->rag.release_owner(reinterpret_cast<uintptr_t>(this));
     _shared->embeddings.release_owner(reinterpret_cast<uintptr_t>(this));
     for (AxonArena* arena : _import_arenas) axon_arena_free(arena);
 }
@@ -711,11 +714,10 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
         Value value;value.kind=Value::Kind::Database;value.declaration=std::move(definition_value);
         env->define_database(name,std::move(value));
     }
-    for (size_t i = 0; i < prog->as.program.stmts.count; ++i) {
-        AxonNode* s = prog->as.program.stmts.items[i];
-        if (!s) continue;
+    for(size_t import_index=0;import_index<prog->as.program.stmts.count;++import_index) {
+        auto* s=prog->as.program.stmts.items[import_index];
+        if(!s||s->type!=AXON_NODE_IMPORT)continue;
 
-        if (s->type == AXON_NODE_IMPORT) {
             std::string import_path = s->as.import_stmt.module ? s->as.import_stmt.module : "";
             log(AXON_LOG_INFO, "import: " + import_path);
 
@@ -796,6 +798,7 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
                         if (k.rfind("flow.", 0) == 0) continue;       // flow.*
                         if (k.rfind("__", 0) == 0) continue;          // __internal__
                         const auto prior=env->get(k);
+                        if(rag_resource(v)&&v.kind==prior.kind&&v.rag_profile==prior.rag_profile)continue;
                         if(v.kind==Value::Kind::Embedding && prior.kind==Value::Kind::Embedding && v.embedding==prior.embedding) continue;
                         if(v.kind==Value::Kind::Database && prior.kind==Value::Kind::Database &&
                            v.declaration==prior.declaration) continue;
@@ -807,7 +810,38 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
                 }
             }
 
-        } else if (s->type == AXON_NODE_FLOW_DEF) {
+    }
+    // Two dependency passes allow local forward references: embedding -> collection -> context.
+    for(auto kind:{AXON_NODE_COLLECTION_DEF,AXON_NODE_CONTEXT_DEF}) {
+        for(size_t i=0;i<prog->as.program.stmts.count;++i) {
+            auto* n=prog->as.program.stmts.items[i];if(!n||n->type!=kind)continue;
+            const std::string name=n->as.embedding_def.name;
+            for(size_t j=0;j<prog->as.program.stmts.count;++j) {
+                auto* other=prog->as.program.stmts.items[j];if(!other||other==n)continue;
+                const char* symbol=nullptr;
+                switch(other->type) {
+                case AXON_NODE_COLLECTION_DEF:case AXON_NODE_CONTEXT_DEF:case AXON_NODE_EMBEDDING_DEF:symbol=other->as.embedding_def.name;break;
+                case AXON_NODE_DATABASE_DEF:symbol=other->as.database_def.name;break;
+                case AXON_NODE_FLOW_DEF:symbol=other->as.flow_def.name;break;
+                case AXON_NODE_AGENT_DEF:symbol=other->as.agent_def.name;break;
+                case AXON_NODE_FUNC_DEF:symbol=other->as.func_def.name;break;
+                case AXON_NODE_STORAGE_DEF:symbol=other->as.storage_def.name;break;
+                case AXON_NODE_ROLE_DEF:symbol=other->as.role_def.name;break;
+                default:break;
+                }
+                if(symbol&&name==symbol)throw RaiseSignal{"RagError: duplicate/conflicting resource name"};
+            }
+            Value attrs;attrs.kind=Value::Kind::Dict;
+            for(size_t j=0;j<n->as.embedding_def.entries.count;++j){const auto& field=n->as.embedding_def.entries.items[j];attrs.dict.emplace(field.key,field.value->type==AXON_NODE_IDENTIFIER?env->get(field.value->as.identifier.name):eval(field.value,env));}
+            try {env->define_rag(name,RagRuntime::profile(kind==AXON_NODE_COLLECTION_DEF?Value::Kind::Collection:Value::Kind::Context,name,attrs));}
+            catch(const std::exception& error){throw RaiseSignal{error.what()};}
+        }
+    }
+    for (size_t i = 0; i < prog->as.program.stmts.count; ++i) {
+        AxonNode* s = prog->as.program.stmts.items[i];
+        if (!s) continue;
+
+        if (s->type == AXON_NODE_FLOW_DEF) {
             // Store flow by name for multi-flow support
             std::string flow_name = s->as.flow_def.name ? s->as.flow_def.name : "";
             if (!flow_name.empty()) _flows[flow_name] = s;
@@ -874,6 +908,14 @@ void Interpreter::collect(AxonNode* prog, EnvPtr env) {
                     profiles.dict.emplace(alias,profile);
                 }
                 flow_dict.dict["embedding"]=profiles;env->set("flow.embedding",profiles);
+            }
+            for(const auto& resource:std::vector<std::pair<std::string,AxonNodeList>>{{"collection",s->as.flow_def.collection_refs},{"context",s->as.flow_def.context_refs}}) {
+                Value profiles;profiles.kind=Value::Kind::Dict;
+                for(size_t j=0;j<resource.second.count;++j){std::string alias=resource.second.items[j]->as.identifier.name;auto profile=env->get(alias);
+                    if(profile.kind!=(resource.first=="collection"?Value::Kind::Collection:Value::Kind::Context)||profiles.dict.count(alias))throw RaiseSignal{"RagError: invalid/duplicate flow resource reference"};
+                    profiles.dict.emplace(alias,profile);
+                }
+                flow_dict.dict[resource.first]=profiles;env->set("flow."+resource.first,profiles);
             }
             // Register flow dict by name: Extractor.input → Extractor["input"]
             if (!flow_name.empty()) env->set(flow_name, flow_dict);
@@ -1871,6 +1913,9 @@ Value Interpreter::eval(AxonNode* node, EnvPtr env) {
                 case Value::Kind::List:    return Value::from(std::string("list"));
                 case Value::Kind::Dict:    return Value::from(std::string("dict"));
                 case Value::Kind::Bytes:   return Value::from(std::string("bytes"));
+                case Value::Kind::Collection:return Value::from(std::string("collection"));
+                case Value::Kind::Context:return Value::from(std::string("context"));
+                case Value::Kind::CollectionHandle:return Value::from(std::string("collection_handle"));
                 case Value::Kind::Embedding:return Value::from(std::string("embedding"));
                 case Value::Kind::EmbeddingClient:return Value::from(std::string("embedding_client"));
                 case Value::Kind::Database:return Value::from(std::string("database"));
@@ -1957,6 +2002,11 @@ Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
     if (node->as.binary_expr.op == AXON_OP_OR)
         return Value::from(truthy(L) || truthy(eval(node->as.binary_expr.right, env)));
     Value R = eval(node->as.binary_expr.right, env);
+    if(rag_resource(L)||rag_resource(R)) {
+        const auto op=node->as.binary_expr.op;
+        if(op!=AXON_OP_EQ&&op!=AXON_OP_NEQ)throw RaiseSignal{"RagError: resources support identity equality only"};
+        const bool same=L.kind==R.kind&&L.rag_profile==R.rag_profile&&L.rag_store==R.rag_store;return Value::from(op==AXON_OP_EQ?same:!same);
+    }
     if(L.kind==Value::Kind::Embedding || R.kind==Value::Kind::Embedding || L.kind==Value::Kind::EmbeddingClient || R.kind==Value::Kind::EmbeddingClient) {
         const auto op=node->as.binary_expr.op;
         if(op!=AXON_OP_EQ&&op!=AXON_OP_NEQ) throw RaiseSignal{"EmbeddingError: native embedding resources support identity equality only"};
@@ -2010,6 +2060,7 @@ Value Interpreter::eval_binary(AxonNode* node, EnvPtr env) {
 
 Value Interpreter::eval_unary(AxonNode* node, EnvPtr env) {
     Value v = eval(node->as.unary_expr.operand, env);
+    if(rag_resource(v)&&node->as.unary_expr.op==AXON_OP_NEG)throw RaiseSignal{"RagError: cannot negate resource"};
     if((v.kind==Value::Kind::Embedding||v.kind==Value::Kind::EmbeddingClient) && node->as.unary_expr.op==AXON_OP_NEG)
         throw RaiseSignal{"EmbeddingError: cannot negate native embedding resources"};
     if(v.kind==Value::Kind::Database && node->as.unary_expr.op==AXON_OP_NEG)
@@ -2022,6 +2073,10 @@ Value Interpreter::eval_unary(AxonNode* node, EnvPtr env) {
 }
 
 Value Interpreter::attr_of(const Value& obj, const std::string& attr) {
+    if(rag_resource(obj)) {
+        if(!obj.rag_profile)throw RaiseSignal{"RagError: opaque collection handle"};
+        auto it=obj.rag_profile->attributes.dict.find(attr);if(it==obj.rag_profile->attributes.dict.end())throw RaiseSignal{"RagError: unknown profile attribute"};return it->second;
+    }
     if(obj.kind==Value::Kind::Embedding) {
         if(!obj.embedding) throw RaiseSignal{"EmbeddingError: invalid profile"};
         auto field=obj.embedding->attributes.find(attr);
@@ -2098,6 +2153,7 @@ Value Interpreter::eval_method(AxonNode* node, EnvPtr env) {
         std::string(node->as.method_call.obj->as.identifier.name)=="__result__" &&
         (method=="append" || method=="pop"))
         throw RaiseSignal{"InteropError: __result__ is read-only; copy it before modifying"};
+    if(rag_resource(obj))throw RaiseSignal{"RagError: resources do not support indexing or methods"};
     if(obj.kind==Value::Kind::Embedding||obj.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: native embedding resources do not support indexing or methods"};
     if(obj.kind==Value::Kind::Database)
         throw RaiseSignal{"DatabaseDeclarationError: database declarations have no methods"};
@@ -2402,6 +2458,7 @@ Value Interpreter::eval_method(AxonNode* node, EnvPtr env) {
 
 Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
     Value callee = eval(node->as.func_call.callee, env);
+    if(rag_resource(callee))throw RaiseSignal{"RagError: resources are not callable"};
     if(callee.kind==Value::Kind::Embedding||callee.kind==Value::Kind::EmbeddingClient)
         throw RaiseSignal{"EmbeddingError: embedding resources are not callable"};
 
@@ -2528,6 +2585,7 @@ Value Interpreter::eval_call(AxonNode* node, EnvPtr env) {
 Value Interpreter::eval_index(AxonNode* node, EnvPtr env) {
     Value obj   = eval(node->as.index_access.obj,   env);
     Value index = eval(node->as.index_access.index, env);
+    if(rag_resource(obj))throw RaiseSignal{"RagError: resources do not support indexing or methods"};
     if(obj.kind==Value::Kind::Embedding||obj.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: native embedding resources do not support indexing or methods"};
     if(obj.kind==Value::Kind::Database)
         throw RaiseSignal{"DatabaseDeclarationError: use attribute access, not indexing"};
@@ -2596,6 +2654,7 @@ void Interpreter::runtime_error(const std::string& msg, int line) {
 // path = list of keys to follow, value to set at the end
 static bool deep_set(Value& root, const std::vector<Value>& path,
                      size_t depth, const Value& val) {
+    if(rag_resource(root))throw RaiseSignal{"RagError: resources are immutable"};
     if(root.kind==Value::Kind::Embedding||root.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: embedding resources are immutable"};
     if(root.kind==Value::Kind::Database)
         throw RaiseSignal{"DatabaseDeclarationError: declaration attributes are immutable"};
@@ -2681,6 +2740,7 @@ Value Interpreter::exec_attr_assign(AxonNode* node, EnvPtr env) {
     if(declaration_root && declaration_root->type==AXON_NODE_IDENTIFIER &&
        env->contains(declaration_root->as.identifier.name)) {
         const auto container=eval(obj_node,env);
+        if(rag_resource(container))throw RaiseSignal{"RagError: resources are immutable"};
         if(container.kind==Value::Kind::Embedding||container.kind==Value::Kind::EmbeddingClient) throw RaiseSignal{"EmbeddingError: embedding resources are immutable"};
         if(container.kind==Value::Kind::Database)
             throw RaiseSignal{"DatabaseDeclarationError: declaration attributes are immutable"};
@@ -2720,7 +2780,7 @@ Value Interpreter::eval_task_call(AxonNode* node, EnvPtr env) {
 
     // Builtin modules: file, memory, storage, whisper
     static const std::vector<std::string> builtins = {
-        "file", "memory", "storage", "whisper", "shell",
+        "document", "collection", "context", "file", "memory", "storage", "whisper", "shell",
         "csv", "json", "dict", "date", "pdf", "image", "codec", "hash", "ocr", "sleep", "print", "type", "http", "sql", "db", "embedding"
     };
     for (auto& b : builtins) {
@@ -2807,6 +2867,11 @@ Value Interpreter::eval_builtin_call(const std::string&         mod,
                                       const std::string&         fn,
                                       const std::vector<Value>&  args,
                                       EnvPtr                     env) {
+    if(mod=="document"||mod=="collection"||mod=="context") {
+        try{return _shared->rag.call(mod,fn,args,_shared->embeddings,_execution,reinterpret_cast<uintptr_t>(this));}
+        catch(const ExecutionInterrupted& error){_execution->check();throw RaiseSignal{error.what()};}
+        catch(const std::exception& error){_execution->check();throw RaiseSignal{error.what()};}
+    }
     if(mod=="embedding") {
         try {return _shared->embeddings.call(fn,args,_execution,reinterpret_cast<uintptr_t>(this));}
         catch(const ExecutionInterrupted& error) {_execution->check();throw RaiseSignal{error.what()};}

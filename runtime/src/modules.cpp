@@ -205,6 +205,8 @@ static std::string sha256(const std::string& data) {
     return r;
 }
 
+std::string modules_sha256(const std::string& data) {return sha256(data);}
+
 // ─────────────────────────────────────────────────────────────
 // MD5 (native)
 // ─────────────────────────────────────────────────────────────
