@@ -4,8 +4,8 @@ flow ProviderAcceptance {debug=false}
 agent Open {
     provider openai
     model fixture-openai
-    base_url_env = "AXON_TEST_OPENAI_URL"
-    api_key_env = "AXON_TEST_OPENAI_KEY"
+    base_url_env="AXON_TEST_OPENAI_URL"
+    api_key_env="AXON_TEST_OPENAI_KEY"
     request_timeout=10
     connect_timeout=2
     max_tokens=128

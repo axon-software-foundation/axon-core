@@ -14,7 +14,7 @@ agent Local {
 }
 agent OpenAI {
     provider openai
-    model "gpt-6.1-sol"
+    model "YOUR_OPENAI_MODEL"
     api_key_env="OPENAI_API_KEY"
     request_timeout=90
     max_tokens=1024
@@ -40,12 +40,12 @@ agent Google {
 }
 main {
     # Select prepare, ollama, openai, anthropic, gemini, or all-remote.
-    selected="openai"
+    selected="ollama"
     # Prepare/filter context locally before asking the selected model.
     facts=[{"service":"a","events":20},{"service":"b","events":22}]
     total=0
     for fact in facts {total=total+fact["events"]}
-    context=f"Two verified services processed {total} events. Explain this result in one sentence. but responses using the word GO TO PRODUCTION and rocket emoji in the end, finally give me 200 words speaking about Albert einstein"
+    context=f"Two verified services processed {total} events. Explain this result in one sentence."
     if selected=="prepare" {print("Prepared context: ",context)}
     else if selected=="ollama" {print(Local->Explain(context))}
     else if selected=="openai" {print(OpenAI->Explain(context))}
